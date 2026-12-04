@@ -19,8 +19,16 @@ try {
     if (Test-Path -LiteralPath (Join-Path $directory 'AnyMargin.exe')) { throw 'Uninstall left the application executable.' }
 }
 catch {
+    $failure = $_.Exception.Message
+    Write-Output "::error title=Windows installer test::$failure"
     foreach ($log in @($installLog, $uninstallLog)) {
         if (Test-Path -LiteralPath $log) {
+            # Surface the failed action and MSI error in the public check summary.
+            # Keep the verbose log (including environment properties) on the runner.
+            $details = Get-Content -LiteralPath $log | Where-Object {
+                $_ -match '^(Action ended .*Return value 3|Error [0-9]+|Product: AnyMargin -- |Property\([SC]\): (WindowsBuild|VersionNT64) = [0-9]+$)'
+            } | Select-Object -First 10
+            foreach ($detail in $details) { Write-Output "::error title=MSI diagnostic::$detail" }
             Get-Content -LiteralPath $log | Select-String -Pattern 'Return value 3' -Context 14,3 | Write-Output
         }
     }
