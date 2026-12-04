@@ -132,4 +132,26 @@ foreach ($pair in $payload.GetEnumerator()) {
     $original = Get-FileHash -LiteralPath (Join-Path $build $pair.Value)
     if ($fromCab.Hash -ne $original.Hash) { throw "MSI payload mismatch for $($pair.Value)" }
 }
-Write-Output 'PASS source archive, portable ZIP, MSI identity, upgrade metadata, embedded cabinet, and SHA-256 checksums'
+# Open a read-only installer session and run only the registry search. Exercise
+# the actual packaged launch condition without installing anything on this PC.
+$installer = New-Object -ComObject WindowsInstaller.Installer
+$installer.UILevel = 2
+$session = $installer.OpenPackage($expected['setup.msi'], 1)
+if ($session.DoAction('AppSearch') -ne 1) { throw 'Windows build search failed.' }
+$nativeBuild = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber
+if ($session.Property('DETECTEDWINDOWSBUILD') -ne $nativeBuild) { throw 'MSI did not detect the native Windows build.' }
+$db = $installer.OpenDatabase($expected['setup.msi'], 0)
+$view = $db.OpenView('SELECT `Condition` FROM `LaunchCondition`')
+$view.Execute()
+$condition = $null
+while ($row = $view.Fetch()) {
+    if ($row.StringData(1) -match 'DETECTEDWINDOWSBUILD') { $condition = $row.StringData(1) }
+}
+$view.Close()
+if (!$condition) { throw 'Missing Windows version check.' }
+$session.Property('Installed') = ''
+foreach ($case in @(@('9600',0), @('19044',0), @('19045',1), @('20348',1), @('22631',1))) {
+    $session.Property('DETECTEDWINDOWSBUILD') = $case[0]
+    if ($session.EvaluateCondition($condition) -ne $case[1]) { throw "Unexpected launch condition for build $($case[0])." }
+}
+Write-Output 'PASS source archive, portable ZIP, MSI identity, OS detection, upgrade metadata, embedded cabinet, and SHA-256 checksums'

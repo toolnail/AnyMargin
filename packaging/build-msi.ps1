@@ -128,13 +128,23 @@ try {
         "$upgradeCode||$Version||0||PREVIOUSVERSIONS",
         "$upgradeCode|$Version|||2||NEWERVERSION"
     )
+    # MSI can report the compatibility build 9600 on newer Windows releases.
+    # Read the native build number before evaluating the minimum OS requirement.
+    # AppSearch queries this table even for a registry-only search.
+    Import-Table Signature 'Signature|FileName|MinVersion|MaxVersion|MinSize|MaxSize|MinDate|MaxDate|Languages' 's72|s255|S20|S20|I4|I4|I4|I4|S255' 'Signature' @()
+    Import-Table RegLocator 'Signature_|Root|Key|Name|Type' 's72|i2|s255|S255|I2' 'Signature_' @(
+        'NativeBuild|2|SOFTWARE\Microsoft\Windows NT\CurrentVersion|CurrentBuildNumber|18'
+    )
+    Import-Table AppSearch 'Property|Signature_' 's72|s72' 'Property|Signature_' @(
+        'DETECTEDWINDOWSBUILD|NativeBuild'
+    )
     Import-Table LaunchCondition 'Condition|Description' 's255|l255' 'Condition' @(
-        'Installed OR (VersionNT64 AND WindowsBuild >= 19045)|Windows 10 version 22H2 or Windows 11 x64 is required.',
+        'Installed OR (VersionNT64 AND DETECTEDWINDOWSBUILD >= 19045)|Windows 10 version 22H2 or Windows 11 x64 is required.',
         'NOT NEWERVERSION OR Installed|A newer AnyMargin version is already installed.'
     )
     Import-Table InstallUISequence 'Action|Condition|Sequence' 's72|S255|I2' 'Action' @('ExecuteAction||1300')
     Import-Table InstallExecuteSequence 'Action|Condition|Sequence' 's72|S255|I2' 'Action' @(
-        'FindRelatedProducts||25','LaunchConditions||100','CostInitialize||800','FileCost||900','CostFinalize||1000',
+        'FindRelatedProducts||25','AppSearch||50','LaunchConditions||100','CostInitialize||800','FileCost||900','CostFinalize||1000',
         'InstallValidate||1400','InstallInitialize||1500','RemoveExistingProducts||1510','ProcessComponents||1600',
         'UnpublishFeatures||1800','RemoveRegistryValues||2600','RemoveShortcuts||3200','RemoveFiles||3500',
         'InstallFiles||4000','CreateShortcuts||4500','WriteRegistryValues||5000','RegisterUser||6000',
