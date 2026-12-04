@@ -1,0 +1,9 @@
+name: Feature request
+description: Describe a reading or editing task that AnyMargin could improve.
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Current workflow and desired outcome
+    validations:
+      required: true

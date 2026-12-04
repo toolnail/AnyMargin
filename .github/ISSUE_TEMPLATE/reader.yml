@@ -1,0 +1,16 @@
+name: Reader or editor compatibility
+description: Report how AnyMargin works with your application or request support for another one.
+body:
+  - type: input
+    id: reader
+    attributes:
+      label: Reader or editor, product version, Windows build, and display scaling
+    validations:
+      required: true
+  - type: textarea
+    id: cases
+    attributes:
+      label: Tested capabilities and observed limitations
+      description: Use a sample document. Include its format, window docking behavior, and whether Alt+C inserted the selection into the AI draft. Omit private text and account details.
+    validations:
+      required: true

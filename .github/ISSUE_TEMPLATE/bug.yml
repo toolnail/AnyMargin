@@ -1,0 +1,16 @@
+name: Bug report
+description: Report a reproducible problem in AnyMargin.
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: App version and Windows build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, actual behavior, and expected behavior
+      description: Use a synthetic document and omit private content or account information.
+    validations:
+      required: true

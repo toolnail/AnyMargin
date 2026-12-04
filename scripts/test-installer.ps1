@@ -1,0 +1,29 @@
+. "$PSScriptRoot/common.ps1"
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    throw 'This script performs a real install and uninstall and is reserved for the disposable GitHub runner.'
+}
+$msi = @(Get-ChildItem -LiteralPath (Join-Path $Repo 'work/dist') -Filter '*.msi')
+if ($msi.Count -ne 1) { throw 'Expected one staged MSI.' }
+$directory = Join-Path $env:RUNNER_TEMP ('AnyMarginInstall-' + [guid]::NewGuid().ToString('N'))
+$installLog = Join-Path $env:RUNNER_TEMP 'anymargin-install.log'
+$uninstallLog = Join-Path $env:RUNNER_TEMP 'anymargin-uninstall.log'
+function Invoke-Installer([string[]]$Flags) {
+    $process = Start-Process -FilePath "$env:WINDIR/System32/msiexec.exe" -ArgumentList $Flags -WindowStyle Hidden -Wait -PassThru
+    if ($process.ExitCode -ne 0) { throw "Windows Installer returned $($process.ExitCode)." }
+}
+$quoted = '"' + $msi[0].FullName + '"'
+try {
+    Invoke-Installer @('/i', $quoted, '/qn', '/norestart', ('INSTALLDIR="' + $directory + '"'), '/l*v', ('"' + $installLog + '"'))
+    if (-not (Test-Path -LiteralPath (Join-Path $directory 'AnyMargin.exe'))) { throw 'The installed executable is missing.' }
+    Invoke-Installer @('/x', $quoted, '/qn', '/norestart', '/l*v', ('"' + $uninstallLog + '"'))
+    if (Test-Path -LiteralPath (Join-Path $directory 'AnyMargin.exe')) { throw 'Uninstall left the application executable.' }
+}
+catch {
+    foreach ($log in @($installLog, $uninstallLog)) {
+        if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log | Select-String -Pattern 'Return value 3' -Context 14,3 | Write-Output
+        }
+    }
+    throw
+}
+Write-Output 'PASS installation and removal on disposable Windows runner'

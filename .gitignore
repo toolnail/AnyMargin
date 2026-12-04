@@ -1,0 +1,8 @@
+/work/
+/outputs/
+/.vs/
+*.user
+*.suo
+*.pdb
+**/bin/
+**/obj/
