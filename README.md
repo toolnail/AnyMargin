@@ -6,25 +6,25 @@
 
 AnyMargin brings **ChatGPT, Claude, Gemini or DeepSeek** alongside an open document on Windows. Keep your reader, annotations and editing tools. There’s no need to import your library or install a separate plugin for each app.
 
-## Install
+## Download for Windows
 
-**[Download AnyMargin for Windows](https://github.com/toolnail/AnyMargin/releases/latest/download/AnyMargin-Setup.msi)**
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.1/AnyMargin-0.6.1-win-x64-portable.zip)**
 
-Open the downloaded `AnyMargin-Setup.msi`, click **Finish** when installation completes, then open **AnyMargin** from the Windows Start menu. Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 and WebView2.
+Right-click the ZIP and choose **Extract All**, then open `AnyMargin.exe` in the extracted folder. Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 or later, and WebView2.
 
 ## See it in action
-
-Select text in your reader or editor and press **Alt+C** to add it to the chat draft. Review the quote, add a question and send when ready.
 
 ![A selection from a published paper appears in the ChatGPT draft beside it](docs/media/selection-to-draft.gif)
 
 *From selection to draft in one shortcut. The message stays unsent.* [Full-size screenshot](docs/media/selection-to-draft.png) · [Paper and recording credits](docs/media/credits.md)
 
-## Reading and writing
+## Get started
 
-- **Keep the source in view.** Drag the divider to resize both panes together. Hide the sidebar to read at full width, then reopen it to continue the conversation.
-- **Quote several passages.** Each press of **Alt+C** appends the selection to the same draft. For example, quote a paper's assumptions and conclusions together in one question.
-- **Attach the full document.** Use **Attach to…** to add the saved file and an editable prompt to the chat. The filename menu also lists related files in the same folder.
+1. **Choose a document window.** Pick a reader or editor you already have open, or select **Open document** to use your Windows default app.
+2. **Sign in to an AI service.** Choose ChatGPT, Claude, Gemini or DeepSeek in the sidebar and sign in with your existing account.
+3. **Ask about the document.** Select text and press **Alt+C** to add it to the draft. Do the same with another passage to append it, or use **Attach to…** to add the full file with an editable prompt. Use the filename menu to locate the current file or choose another in the same folder. Review the draft before sending.
+
+Drag the divider to resize the two panes, or press **Alt+G** to hide or reopen the sidebar. Use **Alt+T**, **Alt+E** or **Alt+W** to add the selection with a translation, explanation or terminology prompt. [User guide](docs/user-guide.md)
 
 ## How it compares
 
@@ -35,20 +35,6 @@ Select text in your reader or editor and press **Alt+C** to add it to the chat d
 | [Noi](https://github.com/lencx/Noi) / [FancyZones](https://learn.microsoft.com/en-us/windows/powertoys/fancyzones) | Gather AI websites in a workspace or arrange Windows desktop apps. | Pair the reader and chat as a workspace and carry selections or saved files into the open conversation. |
 
 See the [full comparison and sources](docs/related-tools.md) for other tools that work across apps, including [LLM-for-X](https://arxiv.org/html/2407.21593v1).
-
-## Start reading
-
-1. **Choose a window.** Pick an open reader or editor, or use **Open document** to open the file in your Windows default app.
-2. **Choose an AI.** Sign in to the provider's website in the sidebar with your existing account.
-3. **Ask a question.** Select text and press **Alt+C**, or click **Attach to…** for the saved file. If AnyMargin only finds the filename, use the filename menu to locate it once.
-
-| Default shortcut | Action |
-| --- | --- |
-| **Alt+C** | Append the selection to the AI draft |
-| **Alt+T / Alt+E / Alt+W** | Add the selection with a translation, explanation or terminology prompt |
-| **Alt+G** | Hide or restore the sidebar |
-
-Choose English or Simplified Chinese, light or dark themes, and your own shortcuts. [User guide](docs/user-guide.md)
 
 ## Compatibility and privacy
 
