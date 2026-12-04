@@ -30,10 +30,11 @@ $null = New-Item -ItemType Directory -Path $dist -Force
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
 $prefix = "AnyMargin-$version-win-x64"
 $archive = Join-Path $dist "$prefix-portable.zip"
+$setup = Join-Path $dist 'AnyMargin-Setup.msi'
 
 if ($Installer) {
     Copy-Item -LiteralPath @("$Repo/LICENSE","$Repo/THIRD-PARTY-NOTICES.md") -Destination $build
-    & "$Repo/packaging/build-msi.ps1" -BuildDirectory $build -Destination (Join-Path $dist "$prefix-setup.msi") -Version $version
+    & "$Repo/packaging/build-msi.ps1" -BuildDirectory $build -Destination $setup -Version $version
 }
 
 $webPayload = @($WebViewBinaryNames | ForEach-Object { Join-Path $build $_ })
@@ -56,7 +57,7 @@ finally { $stream.Dispose() }
 $demo = Join-Path $dist 'AnyMargin.mp4'
 Copy-Item -LiteralPath "$Repo/assets/AnyMargin.mp4" -Destination $demo -Force
 $artifacts = @($archive, $sourceArchive, $demo)
-if ($Installer) { $artifacts += Join-Path $dist "$prefix-setup.msi" }
+if ($Installer) { $artifacts += $setup }
 Get-FileHash -Algorithm SHA256 -LiteralPath $artifacts |
     ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path -Leaf $_.Path)" } |
     Set-Content -Encoding ascii -LiteralPath (Join-Path $dist 'SHA256SUMS.txt')

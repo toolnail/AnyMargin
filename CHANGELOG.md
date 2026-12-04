@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- Fix Windows version detection when opening the MSI from File Explorer.
+- Show a completion dialog and tell users how to open AnyMargin from Start.
+- Use one direct Windows download link on the project homepage.
+
 ## 0.6.0
 
 - Adopt the AnyMargin name across the Windows app, installer, launch scripts, source tree and documentation. The executable is now `AnyMargin.exe`.

@@ -4,11 +4,19 @@
 
 **让你常用的文档阅读器和编辑器，共用一个 AI 侧栏。**
 
-[English](README.md) · [下载 Windows 版](https://github.com/toolnail/AnyMargin/releases/latest) · [观看演示](https://raw.githubusercontent.com/toolnail/AnyMargin/main/assets/AnyMargin.mp4) · [安装指南](#下载安装) · [兼容性实测](docs/compatibility.md) · [相关工具](docs/related-tools.md#中文)
+[English](README.md)
 
 AnyMargin 可以把 **ChatGPT、Claude、Gemini 或 DeepSeek** 放在已打开的 Windows 文档窗口旁。你可以继续用原来的软件阅读、批注和编辑，无需迁移文档，也无需给每个应用单独安装插件。
 
-读论文时，选中一段原文，按 **Alt+C**，文字就会出现在旁边的 AI 输入框里。换到编辑器写稿，仍然可以用同一个快捷键引用文稿中的句子。补充问题、核对引用后，再决定何时发送。
+## 下载安装
+
+**[下载 AnyMargin Windows 安装包](https://github.com/toolnail/AnyMargin/releases/latest/download/AnyMargin-Setup.msi)**
+
+双击下载的 `AnyMargin-Setup.msi`，安装完成后点 **Finish**，然后从 Windows 开始菜单打开 **AnyMargin**。支持 Windows 10 22H2 或 Windows 11（x64），需要 .NET Framework 4.8 和 WebView2。
+
+## 操作演示
+
+在常用的阅读器或编辑器里选中文字，按 **Alt+C**，原文就会出现在旁边的 AI 输入框里。核对后补上问题，再发送。
 
 ![选中论文中的一句话，原文出现在右侧 ChatGPT 网页的输入框里](docs/media/selection-to-draft.gif)
 
@@ -29,12 +37,6 @@ AnyMargin 可以把 **ChatGPT、Claude、Gemini 或 DeepSeek** 放在已打开�
 | [Noi](https://github.com/lencx/Noi) / [FancyZones](https://learn.microsoft.com/en-us/windows/powertoys/fancyzones) | 集中使用多个 AI 网站，或把窗口排进桌面布局。 | 把文档窗口和 AI 侧栏配成一组，并把选区或已保存的文件带进当前对话。 |
 
 关于 [LLM-for-X](https://arxiv.org/html/2407.21593v1) 等跨应用划词工具，见[完整对比与来源](docs/related-tools.md#中文)。
-
-## 下载安装
-
-在[发布页面](https://github.com/toolnail/AnyMargin/releases/latest)选择 Windows x64 便携 ZIP 或 MSI。便携版完整解压后，运行 `AnyMargin.exe`。需要 Windows 10 22H2 或 Windows 11、.NET Framework 4.8 或更新版本，以及 WebView2 Runtime。当前构建未签名。[安装、升级与 SHA-256 校验](docs/installation.md)
-
-**从旧版升级时，请先保存草稿并从系统托盘退出旧版。** 设置和登录状态如何沿用，见[中文升级说明](docs/installation.md#中文升级说明)。
 
 ## 开始使用
 

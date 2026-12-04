@@ -22,7 +22,13 @@ foreach ($line in (Get-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt')))
         }
         continue
     }
-    if ($line -cnotmatch '^(?<hash>[a-f0-9]{64})  (?<file>AnyMargin-(?<version>\d+\.\d+\.\d+)-(win-x64-(?<kind>portable\.zip|setup\.msi)|(?<kind>source\.zip)))$') {
+    if ($line -cmatch '^(?<hash>[a-f0-9]{64})  AnyMargin-Setup\.msi$') {
+        if ($expected.ContainsKey('setup.msi')) { throw 'Duplicate installer checksum.' }
+        $expected['setup.msi'] = Join-Path $dist 'AnyMargin-Setup.msi'
+        if ((Get-FileHash -LiteralPath $expected['setup.msi']).Hash -ne $Matches['hash']) { throw 'Installer checksum mismatch.' }
+        continue
+    }
+    if ($line -cnotmatch '^(?<hash>[a-f0-9]{64})  (?<file>AnyMargin-(?<version>\d+\.\d+\.\d+)-(win-x64-(?<kind>portable\.zip)|(?<kind>source\.zip)))$') {
         throw 'Unexpected checksum entry.'
     }
     if ($Matches['version'] -ne $version) { throw 'Release filename and executable versions differ.' }

@@ -61,7 +61,7 @@ jobs:
           if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a vX.Y.Z tag.' }
           $version = $env:RELEASE_TAG.Substring(1)
           $package = "AnyMargin-$version-win-x64"
-          $assets = @("release/$package-portable.zip","release/$package-setup.msi","release/AnyMargin-$version-source.zip","release/AnyMargin.mp4","release/SHA256SUMS.txt")
+          $assets = @("release/AnyMargin-Setup.msi","release/$package-portable.zip","release/AnyMargin-$version-source.zip","release/AnyMargin.mp4","release/SHA256SUMS.txt")
           foreach ($file in $assets) { if (-not (Test-Path -LiteralPath $file)) { throw "Tag does not match $file" } }
           gh release create $env:RELEASE_TAG @assets --verify-tag --title "AnyMargin $version" --notes-file RELEASE-NOTES.md
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }

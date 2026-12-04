@@ -95,7 +95,8 @@ try {
     Import-Table Property 'Property|Value' 's72|l0' 'Property' @(
         "ProductCode|$productCode", "UpgradeCode|$upgradeCode", "ProductName|$packageName", "ProductVersion|$Version",
         'ProductLanguage|1033', "Manufacturer|$packageName contributors", "ARPCOMMENTS|$description",
-        'MSIINSTALLPERUSER|1', 'ALLUSERS|2', 'ARPNOMODIFY|1', 'SecureCustomProperties|PREVIOUSVERSIONS;NEWERVERSION'
+        'MSIINSTALLPERUSER|1', 'ALLUSERS|2', 'ARPNOMODIFY|1',
+        'SecureCustomProperties|PREVIOUSVERSIONS;NEWERVERSION;DETECTEDWINDOWSBUILD;INSTALLDIR'
     )
     Import-Table Directory 'Directory|Directory_Parent|DefaultDir' 's72|S72|l255' 'Directory' @(
         'TARGETDIR||SourceDir', 'LocalAppDataFolder|TARGETDIR|.', 'UserPrograms|LocalAppDataFolder|Programs',
@@ -145,13 +146,28 @@ try {
         'Installed OR (VersionNT64 AND DETECTEDWINDOWSBUILD >= 19045)|Windows 10 version 22H2 or Windows 11 x64 is required.',
         'NOT NEWERVERSION OR Installed|A newer AnyMargin version is already installed.'
     )
-    Import-Table InstallUISequence 'Action|Condition|Sequence' 's72|S255|I2' 'Action' @('ExecuteAction||1300')
+    # During full or reduced UI installations, Windows Installer runs these
+    # searches on the client and skips them on the server.
+    $preflight = @('FindRelatedProducts||25','AppSearch||50','LaunchConditions||100')
+    Import-Table InstallUISequence 'Action|Condition|Sequence' 's72|S255|I2' 'Action' (
+        $preflight + @('ExecuteAction||1300','SetupComplete|UILevel = 5 AND NOT Installed|-1')
+    )
+    Import-Table Dialog 'Dialog|HCentering|VCentering|Width|Height|Attributes|Title|Control_First|Control_Default|Control_Cancel' 's72|i2|i2|i2|i2|I4|L128|s50|S50|S50' 'Dialog' @(
+        'SetupComplete|50|50|310|107|3|AnyMargin Setup|Finish|Finish|Finish'
+    )
+    Import-Table Control 'Dialog_|Control|Type|X|Y|Width|Height|Attributes|Property|Text|Control_Next|Help' 's72|s50|s20|i2|i2|i2|i2|I4|S50|L0|S50|L50' 'Dialog_|Control' @(
+        'SetupComplete|Message|Text|16|16|278|46|3||AnyMargin is installed. To open it, search for AnyMargin in the Windows Start menu.||',
+        'SetupComplete|Finish|PushButton|238|76|56|17|3||&Finish|Finish|'
+    )
+    Import-Table ControlEvent 'Dialog_|Control_|Event|Argument|Condition|Ordering' 's72|s50|s50|l255|S255|I2' 'Dialog_|Control_|Event|Argument|Condition' @(
+        'SetupComplete|Finish|EndDialog|Return|1|1'
+    )
     Import-Table InstallExecuteSequence 'Action|Condition|Sequence' 's72|S255|I2' 'Action' @(
-        'FindRelatedProducts||25','AppSearch||50','LaunchConditions||100','CostInitialize||800','FileCost||900','CostFinalize||1000',
+        $preflight + @('CostInitialize||800','FileCost||900','CostFinalize||1000',
         'InstallValidate||1400','InstallInitialize||1500','RemoveExistingProducts||1510','ProcessComponents||1600',
         'UnpublishFeatures||1800','RemoveRegistryValues||2600','RemoveShortcuts||3200','RemoveFiles||3500',
         'InstallFiles||4000','CreateShortcuts||4500','WriteRegistryValues||5000','RegisterUser||6000',
-        'RegisterProduct||6100','PublishFeatures||6300','PublishProduct||6400','InstallFinalize||6600'
+        'RegisterProduct||6100','PublishFeatures||6300','PublishProduct||6400','InstallFinalize||6600')
     )
 
     $query = 'INSERT INTO {0}_Streams{0} ({0}Name{0}, {0}Data{0}) VALUES (?, ?)' -f [char]96

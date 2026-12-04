@@ -30,7 +30,7 @@ Extract the entire `AnyMargin-<version>-win-x64-portable.zip` archive to a writa
 
 ## MSI
 
-Run `AnyMargin-<version>-win-x64-setup.msi` and open **AnyMargin** from Start. The default per-user install location is `%LOCALAPPDATA%\Programs\AnyMargin`. To remove it, turn off its optional sign-in startup setting, exit the app, and uninstall from Windows **Installed apps**. The installer leaves the settings and browser profiles in their data folder.
+Open `AnyMargin-Setup.msi`, choose **Finish**, then open **AnyMargin** from Start. The default per-user install location is `%LOCALAPPDATA%\Programs\AnyMargin`. To remove it, turn off its optional sign-in startup setting, exit the app, and uninstall from Windows **Installed apps**. The installer leaves the settings and browser profiles in their data folder.
 
 ## Verify a download
 

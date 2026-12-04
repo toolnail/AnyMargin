@@ -2,11 +2,19 @@
 
 **A universal AI sidebar for the document readers and editors you already use.**
 
-[简体中文](README.zh-CN.md) · [Download for Windows](https://github.com/toolnail/AnyMargin/releases/latest) · [Watch the demo](https://raw.githubusercontent.com/toolnail/AnyMargin/main/assets/AnyMargin.mp4) · [Install](#install) · [Compatibility](docs/compatibility.md) · [Related tools](docs/related-tools.md)
+[简体中文](README.zh-CN.md)
 
 AnyMargin brings **ChatGPT, Claude, Gemini or DeepSeek** alongside an open document on Windows. Keep your reader, annotations and editing tools. There’s no need to import your library or install a separate plugin for each app.
 
-Select a passage in a PDF and press **Alt+C** to add it to the chat draft. Switch to your manuscript in another editor and use the same shortcut. Review the text, add your question and send when ready.
+## Install
+
+**[Download AnyMargin for Windows](https://github.com/toolnail/AnyMargin/releases/latest/download/AnyMargin-Setup.msi)**
+
+Open the downloaded `AnyMargin-Setup.msi`, click **Finish** when installation completes, then open **AnyMargin** from the Windows Start menu. Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 and WebView2.
+
+## See it in action
+
+Select text in your reader or editor and press **Alt+C** to add it to the chat draft. Review the quote, add a question and send when ready.
 
 ![A selection from a published paper appears in the ChatGPT draft beside it](docs/media/selection-to-draft.gif)
 
@@ -27,12 +35,6 @@ Select a passage in a PDF and press **Alt+C** to add it to the chat draft. Switc
 | [Noi](https://github.com/lencx/Noi) / [FancyZones](https://learn.microsoft.com/en-us/windows/powertoys/fancyzones) | Gather AI websites in a workspace or arrange Windows desktop apps. | Pair the reader and chat as a workspace and carry selections or saved files into the open conversation. |
 
 See the [full comparison and sources](docs/related-tools.md) for other tools that work across apps, including [LLM-for-X](https://arxiv.org/html/2407.21593v1).
-
-## Install
-
-Choose the Windows x64 portable ZIP or MSI on the [Releases page](https://github.com/toolnail/AnyMargin/releases/latest). Extract the full ZIP before running `AnyMargin.exe`. Requires Windows 10 22H2 or Windows 11, .NET Framework 4.8 or later, and the WebView2 Runtime. Current builds are unsigned. [Installation, upgrades and SHA-256 checksums](docs/installation.md)
-
-**Upgrading from an earlier version?** Save your drafts and exit the old app from the system tray first. See [how AnyMargin reuses settings and browser profiles](docs/installation.md#settings-and-sign-in-profiles).
 
 ## Start reading
 
