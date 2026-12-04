@@ -15,8 +15,14 @@ $quoted = '"' + $msi[0].FullName + '"'
 try {
     Invoke-Installer @('/i', $quoted, '/qn', '/norestart', ('INSTALLDIR="' + $directory + '"'), '/l*v', ('"' + $installLog + '"'))
     if (-not (Test-Path -LiteralPath (Join-Path $directory 'AnyMargin.exe'))) { throw 'The installed executable is missing.' }
+    $saved = (Get-ItemProperty -LiteralPath 'HKCU:\Software\AnyMargin' -Name InstallPath).InstallPath
+    if ($saved.TrimEnd('\') -ne $directory) { throw 'The installation directory was not saved.' }
+    # Uninstall without passing INSTALLDIR, just as Windows Settings does.
     Invoke-Installer @('/x', $quoted, '/qn', '/norestart', '/l*v', ('"' + $uninstallLog + '"'))
     if (Test-Path -LiteralPath (Join-Path $directory 'AnyMargin.exe')) { throw 'Uninstall left the application executable.' }
+    if (Get-ItemProperty -LiteralPath 'HKCU:\Software\AnyMargin' -Name InstallPath -ErrorAction SilentlyContinue) {
+        throw 'Uninstall left the installation path in the registry.'
+    }
 }
 catch {
     $failure = $_.Exception.Message

@@ -130,13 +130,16 @@ try {
     )
     # MSI can report the compatibility build 9600 on newer Windows releases.
     # Read the native build number before evaluating the minimum OS requirement.
-    # AppSearch queries this table even for a registry-only search.
+    # AppSearch queries this table even for a registry-only search. Restore
+    # the actual per-user destination on maintenance and uninstall, when the
+    # original command-line INSTALLDIR is no longer available.
     Import-Table Signature 'Signature|FileName|MinVersion|MaxVersion|MinSize|MaxSize|MinDate|MaxDate|Languages' 's72|s255|S20|S20|I4|I4|I4|I4|S255' 'Signature' @()
     Import-Table RegLocator 'Signature_|Root|Key|Name|Type' 's72|i2|s255|S255|I2' 'Signature_' @(
-        'NativeBuild|2|SOFTWARE\Microsoft\Windows NT\CurrentVersion|CurrentBuildNumber|18'
+        'NativeBuild|2|SOFTWARE\Microsoft\Windows NT\CurrentVersion|CurrentBuildNumber|18',
+        'SavedInstallPath|1|Software\AnyMargin|InstallPath|18'
     )
     Import-Table AppSearch 'Property|Signature_' 's72|s72' 'Property|Signature_' @(
-        'DETECTEDWINDOWSBUILD|NativeBuild'
+        'DETECTEDWINDOWSBUILD|NativeBuild','INSTALLDIR|SavedInstallPath'
     )
     Import-Table LaunchCondition 'Condition|Description' 's255|l255' 'Condition' @(
         'Installed OR (VersionNT64 AND DETECTEDWINDOWSBUILD >= 19045)|Windows 10 version 22H2 or Windows 11 x64 is required.',
