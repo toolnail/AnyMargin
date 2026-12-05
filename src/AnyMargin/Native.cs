@@ -77,6 +77,7 @@ namespace AnyMargin
         [DllImport("user32", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
         [DllImport("user32")] internal static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+        [DllImport("user32")] internal static extern bool GetCursorPos(out Point point);
         [DllImport("user32")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32")] private static extern IntPtr MonitorFromRect(ref Rect rect, uint flags);
         [DllImport("user32")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
@@ -329,6 +330,9 @@ namespace AnyMargin
             // when the destination belongs to another input queue.
             return SetWindowPos(hwnd, IntPtr.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height, 0x4214);
         }
+
+        internal static void MoveSplitGuide(IntPtr hwnd, int x, int y) =>
+            SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0215); // NOSIZE | NOZORDER | NOACTIVATE | NOOWNERZORDER
 
         internal static bool ModifiersUp() =>
             KeyUp(0x10) && KeyUp(0x11) && KeyUp(0x12) && KeyUp(0x5b) && KeyUp(0x5c) && KeyUp(0x43) && KeyUp(1) && KeyUp(2);

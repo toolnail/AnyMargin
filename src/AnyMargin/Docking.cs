@@ -36,6 +36,7 @@ namespace AnyMargin
         private readonly List<IntPtr> hooks = new List<IntPtr>();
         private readonly Native.WinEvent callback;
         private readonly DispatcherTimer sync;
+        private readonly DispatcherTimer splitPreviewTimer;
         private readonly IntPtr panel;
         private readonly uint panelProcess;
         private readonly IntPtr panelLocationHook;
@@ -49,7 +50,7 @@ namespace AnyMargin
         private int? readerBorder, panelBorder;
         private int splitPointerOffset;
         private double proposedRatio;
-        private int? splitGuideX;
+        private int? splitGuideX, requestedSplitGuideX;
         private Layout previous, dragOrigin;
         private bool readerWasMax, hasOriginalStyle, panelHidden, collapsed, hasLayout;
         private bool readerMoving, workspaceMoving, splitMoving, captureNativeResize, sidebarCollapsed, collapseAfterDrag;
@@ -76,6 +77,8 @@ namespace AnyMargin
             panelProcess = Native.GetCurrentProcessId();
             sync = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMilliseconds(16) };
             sync.Tick += (sender, args) => { sync.Stop(); Synchronize(); };
+            splitPreviewTimer = new DispatcherTimer(DispatcherPriority.Render, dispatcher) { Interval = TimeSpan.FromMilliseconds(16) };
+            splitPreviewTimer.Tick += (sender, args) => { splitPreviewTimer.Stop(); PublishSplitGuide(); };
             callback = OnEvent;
             foreach (uint kind in EventKinds)
             {
@@ -153,7 +156,8 @@ namespace AnyMargin
             splitMoving = true;
             collapseAfterDrag = false;
             sync.Stop();
-            ShowSplitGuide(previous.Panel.Left);
+            requestedSplitGuideX = previous.Panel.Left;
+            PublishSplitGuide();
         }
 
         internal void ResizeTo(int screenX)
@@ -164,14 +168,14 @@ namespace AnyMargin
             collapseAfterDrag = splitX >= workspace.Right - snap;
             if (collapseAfterDrag)
             {
-                ShowSplitGuide(workspace.Right - 2);
+                ScheduleSplitGuide(workspace.Right - 2);
                 return;
             }
             proposedRatio = RatioAt(splitX);
             int minimumReader = Math.Min(workspace.Width / 2, (int)Math.Round(280 * Math.Max(96, frameDpi) / 96d));
             int minimumPanel = Math.Min(workspace.Width / 2, (int)Math.Round(310 * Math.Max(96, frameDpi) / 96d));
             int width = Math.Max(minimumPanel, Math.Min(workspace.Width - minimumReader, (int)Math.Round(workspace.Width * proposedRatio)));
-            ShowSplitGuide(workspace.Right - width);
+            ScheduleSplitGuide(workspace.Right - width);
         }
 
         internal void EndSplitMove(bool canceled = false)
@@ -196,15 +200,23 @@ namespace AnyMargin
         private double RatioAt(int splitX) => workspace.Width > 0
             ? Math.Min(.65, Math.Max(.20, (workspace.Right - splitX) / (double)workspace.Width)) : Ratio;
 
-        private void ShowSplitGuide(int x)
+        private void ScheduleSplitGuide(int x)
         {
-            if (splitGuideX == x) return;
-            splitGuideX = x;
-            SplitPreviewChanged?.Invoke(new Native.Rect(x, previous.Panel.Top, 2, previous.Panel.Height));
+            requestedSplitGuideX = x;
+            if (splitGuideX != x && !splitPreviewTimer.IsEnabled) splitPreviewTimer.Start();
+        }
+
+        private void PublishSplitGuide()
+        {
+            if (!requestedSplitGuideX.HasValue || splitGuideX == requestedSplitGuideX) return;
+            splitGuideX = requestedSplitGuideX;
+            SplitPreviewChanged?.Invoke(new Native.Rect(splitGuideX.Value, previous.Panel.Top, 2, previous.Panel.Height));
         }
 
         private void HideSplitGuide()
         {
+            splitPreviewTimer.Stop();
+            requestedSplitGuideX = null;
             if (!splitGuideX.HasValue) return;
             splitGuideX = null;
             SplitPreviewChanged?.Invoke(null);

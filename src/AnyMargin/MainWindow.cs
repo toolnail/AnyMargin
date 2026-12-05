@@ -44,7 +44,8 @@ namespace AnyMargin
         private Grid offlineCard;
         private Thumb splitter;
         private Window workspaceHeader;
-        private Window splitGuide;
+        private HwndSource splitGuide;
+        private bool splitGuideVisible;
         private bool workspaceDrag;
         private bool writing;
         private string diagnostic = "Ready";
@@ -270,7 +271,8 @@ namespace AnyMargin
             Content = dockSurface;
         }
 
-        private int SplitterPointer() => (int)Math.Round(splitter.PointToScreen(Mouse.GetPosition(splitter)).X);
+        private int SplitterPointer() => Native.GetCursorPos(out var point) ? point.X :
+            (int)Math.Round(splitter.PointToScreen(Mouse.GetPosition(splitter)).X);
 
         private void RebuildSplitterStyle()
         {
@@ -421,31 +423,31 @@ namespace AnyMargin
         {
             if (!bounds.HasValue || closing)
             {
-                if (splitGuide?.IsVisible == true) splitGuide.Hide();
+                if (splitGuideVisible) Native.ShowWindowAsync(splitGuide.Handle, 0);
+                splitGuideVisible = false;
                 return;
             }
             if (splitGuide == null)
             {
-                splitGuide = new Window
+                // A solid owned HWND can move without resizing either pane or
+                // compositing a per-pixel transparent WPF window on each move.
+                var parameters = new HwndSourceParameters("AnyMargin divider preview", 2, 1)
                 {
-                    Owner = this, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
-                    AllowsTransparency = true, ShowActivated = false, ShowInTaskbar = false,
-                    IsHitTestVisible = false, WindowStartupLocation = WindowStartupLocation.Manual
+                    ParentWindow = hwnd,
+                    WindowStyle = unchecked((int)0x80000000), // WS_POPUP
+                    ExtendedWindowStyle = 0x080000A0 // NOACTIVATE | TOOLWINDOW | TRANSPARENT
                 };
+                splitGuide = new HwndSource(parameters) { RootVisual = new Border() };
             }
-            if (!splitGuide.IsVisible)
+            if (!splitGuideVisible)
             {
-                splitGuide.Background = accent;
-                splitGuide.Opacity = 0;
+                ((Border)splitGuide.RootVisual).Background = accent;
+                Native.Place(splitGuide.Handle, bounds.Value);
+                Native.ShowWindowAsync(splitGuide.Handle, 4); // SW_SHOWNOACTIVATE
+                splitGuideVisible = true;
+                return;
             }
-            var handle = new WindowInteropHelper(splitGuide).EnsureHandle();
-            Native.Place(handle, bounds.Value);
-            if (!splitGuide.IsVisible)
-            {
-                splitGuide.Show();
-                Native.Place(handle, bounds.Value);
-                splitGuide.Opacity = 1;
-            }
+            Native.MoveSplitGuide(splitGuide.Handle, bounds.Value.Left, bounds.Value.Top);
         }
 
         private void DragWorkspace(Window window)
@@ -1092,7 +1094,7 @@ namespace AnyMargin
             gesture?.Dispose();
             selection?.Dispose();
             docking?.Dispose();
-            splitGuide?.Close();
+            splitGuide?.Dispose();
             workspaceHeader?.Close();
             chat.Dispose();
             tray?.Dispose();

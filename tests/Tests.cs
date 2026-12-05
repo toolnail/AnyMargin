@@ -52,6 +52,7 @@ namespace AnyMargin
             Run("only the measured host caption is replaced by the shared title bar", HostedCaptionGeometry);
             Run("reader theme sampling ignores strong accent colors and ambiguous chrome", ReaderThemeDetection);
             Run("clipboard draft rejects empty messages", () => Check(!ClipboardTransfer.CopyDraft(IntPtr.Zero, " ")));
+            Run("ownerless clipboard data requires a fresh, scoped explicit copy", OwnerlessClipboardScope);
             Run("flat screenshot and Chromium clipboard formats can be preserved during fallback", ClipboardFormats);
             Run("registered clipboard payload is cloned without changing the original bytes", ClipboardPayload);
             Run("official provider sign-in and conversation navigation boundaries", WebNavigation);
@@ -373,6 +374,15 @@ namespace AnyMargin
             Check(!Hotkeys.TryParse("Shift+F25", out mods, out key));
         }
 
+        private static void OwnerlessClipboardScope()
+        {
+            Check(ClipboardTransfer.CanUseOwnerlessCopy(true, 35, 34, false, 200));
+            Check(!ClipboardTransfer.CanUseOwnerlessCopy(false, 35, 34, false, 200));
+            Check(!ClipboardTransfer.CanUseOwnerlessCopy(true, 34, 34, false, 200));
+            Check(!ClipboardTransfer.CanUseOwnerlessCopy(true, 35, 34, true, 200));
+            Check(!ClipboardTransfer.CanUseOwnerlessCopy(true, 35, 34, false, 851));
+        }
+
         private static void Geometry()
         {
             var work = new Native.Rect(-1920, 0, 1920, 1040);
@@ -668,7 +678,7 @@ namespace AnyMargin
                         "the fixture returned " + result?.Kind + " with " + (result?.Text?.Length ?? 0) + " characters");
                 }
                 var original = clipboardOnly ? ClipboardFingerprint() : null;
-                uint originalSequence = clipboardOnly ? ClipboardTransfer.GetClipboardSequenceNumber() : 0;
+                uint originalSequence = ClipboardTransfer.GetClipboardSequenceNumber();
                 if (!clipboardOnly)
                     await Until(() => Native.GetForegroundWindow() == right || workspace.Activate() &&
                         Native.GetForegroundWindow() == right, "workspace focus before shortcut returns to the bound reader");
@@ -679,11 +689,11 @@ namespace AnyMargin
                     workspace.CaptureDiagnostic == "InsertedClipboardNotRestored" ||
                     workspace.CaptureDiagnostic == "ClipboardProtected" || workspace.CaptureDiagnostic == "ClipboardBusy",
                     "shortcut finished through the reader and draft");
-                if (clipboardOnly && (workspace.CaptureDiagnostic == "ClipboardProtected" || workspace.CaptureDiagnostic == "ClipboardBusy"))
+                if (workspace.CaptureDiagnostic == "ClipboardProtected" || workspace.CaptureDiagnostic == "ClipboardBusy")
                 {
                     Check(ClipboardTransfer.GetClipboardSequenceNumber() == originalSequence && await workspace.OfflineComposerHasDraft(""),
                         "a blocked clipboard was changed or affected the composer");
-                    Console.WriteLine("SKIP clipboard-to-composer because the original clipboard is protected or busy; it was left untouched");
+                    Console.WriteLine("SKIP selection-to-composer fallback because the original clipboard is protected or busy; it was left untouched");
                     return;
                 }
                 Check(await workspace.OfflineComposerHasDraft(clipboardOnly ? ClipboardSample : Sample),
@@ -701,7 +711,7 @@ namespace AnyMargin
                             Check(restored.Item2 != null && original.Item2.SequenceEqual(restored.Item2), "original clipboard text was not preserved");
                         Pass("clipboard format set and readable text fingerprint survived insertion");
                     }
-                    Pass("the capture action sends Ctrl+C and inserts clipboard-only text into the offline Gemini draft");
+                    Pass("the capture action inserts a fresh ownerless clipboard copy into the offline Gemini draft");
                 }
                 else Pass("the registered shortcut returns from the workspace to the reader and inserts the cross-process selection");
             }
@@ -931,6 +941,7 @@ namespace AnyMargin
                     return title.Left == document.Left && title.Right == side.Right &&
                         Math.Abs(title.Bottom - document.Top) < 4 && SideBySide(reader.Handle, sideHwnd);
                 }, "caption spans the reader and embedded sidebar");
+                await VerifyNativeSplitGuide(sidebar, reader.Handle, sideHwnd);
                 Native.ShowWindowAsync(reader.Handle, 6);
                 await Until(() => !header.IsVisible, "workspace caption follows minimize");
                 Native.ShowWindowAsync(reader.Handle, 9);
@@ -944,6 +955,37 @@ namespace AnyMargin
                 sidebar.Close();
                 if (Directory.Exists(directory)) Directory.Delete(directory, true);
             }
+        }
+
+        private static async Task VerifyNativeSplitGuide(MainWindow workspace, IntPtr reader, IntPtr sidebar)
+        {
+            var docking = (Docking)typeof(MainWindow).GetField("docking", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(workspace);
+            Check(Native.GetVisibleBounds(reader, out var document));
+            Check(Native.GetVisibleBounds(sidebar, out var panel));
+            IntPtr foreground = Native.GetForegroundWindow();
+            int target = document.Right - 25;
+            docking.BeginSplitMove(document.Right);
+            docking.ResizeTo(target);
+            HwndSource source = null;
+            try
+            {
+                await Until(() =>
+                {
+                    source = PresentationSource.CurrentSources.OfType<HwndSource>()
+                        .SingleOrDefault(item => Native.Title(item.Handle) == "AnyMargin divider preview");
+                    return source != null && Native.IsWindowVisible(source.Handle) &&
+                        Native.GetWindowRect(source.Handle, out var bounds) && bounds.Left == target &&
+                        bounds.Width == 2 && bounds.Height == panel.Height;
+                }, "the production divider renders an owned native line at the latest pointer position");
+                Check(!Native.IsTopmost(source.Handle) && Native.GetForegroundWindow() == foreground &&
+                    Native.GetVisibleBounds(reader, out var duringDrag) && duringDrag.Equals(document) &&
+                    Native.GetVisibleBounds(sidebar, out var duringPanel) && duringPanel.Equals(panel),
+                    "the native preview leaves the two panes and focus undisturbed");
+            }
+            finally { docking.EndSplitMove(true); }
+            await Until(() => source != null && !Native.IsWindowVisible(source.Handle), "divider hides after cancel");
+            Pass("the real workspace uses a narrow non-activating preview and does not resize during drag");
         }
 
         private static async Task VerifySidebarButton(Window header, IntPtr reader, IntPtr sidebar)
@@ -1026,12 +1068,15 @@ namespace AnyMargin
             Check(Native.GetVisibleBounds(sidebar, out var right));
             int wider = left.Right + 45;
             Native.Rect? guide = null;
-            Action<Native.Rect?> onGuide = bounds => guide = bounds;
+            int guideMoves = 0;
+            Action<Native.Rect?> onGuide = bounds => { guide = bounds; if (bounds.HasValue) guideMoves++; };
             docking.SplitPreviewChanged += onGuide;
             docking.BeginSplitMove(left.Right);
+            for (int i = 0; i < 480; i++) docking.ResizeTo(left.Right + 5 + i % 40);
             docking.ResizeTo(wider);
+            Check(guideMoves == 1, "raw mouse updates do not move the preview window directly");
             await Task.Delay(85);
-            Check(guide?.Left == wider && Native.GetVisibleBounds(reader, out var dragging) && dragging.Equals(left) &&
+            Check(guideMoves == 2 && guide?.Left == wider && Native.GetVisibleBounds(reader, out var dragging) && dragging.Equals(left) &&
                 Native.GetVisibleBounds(sidebar, out var draggingPanel) && draggingPanel.Equals(right),
                 "cross-process windows stay put while the divider guide follows the pointer");
             docking.EndSplitMove();
@@ -1139,7 +1184,17 @@ namespace AnyMargin
             fixture.PreviewKeyDown += (sender, e) =>
             {
                 if (e.Key != Key.C || Keyboard.Modifiers != ModifierKeys.Control) return;
-                ClipboardTransfer.CopyDraft(new WindowInteropHelper(fixture).Handle, clipboardOnly ? ClipboardSample : text.Selection.Text);
+                if (clipboardOnly)
+                {
+                    var publisher = new HwndSourceParameters("Transient synthetic clipboard owner", 1, 1)
+                    {
+                        WindowStyle = unchecked((int)0x80000000)
+                    };
+                    using (var owner = new HwndSource(publisher))
+                        Check(ClipboardTransfer.CopyDraft(owner.Handle, ClipboardSample), "publish synthetic clipboard text");
+                    Check(GetClipboardOwner() == IntPtr.Zero, "fixture must really leave the copied text ownerless");
+                }
+                else ClipboardTransfer.CopyDraft(new WindowInteropHelper(fixture).Handle, text.Selection.Text);
                 e.Handled = true;
             };
             app.Run(fixture);
@@ -1175,5 +1230,6 @@ namespace AnyMargin
         [DllImport("user32")] private static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32")] private static extern bool AllowSetForegroundWindow(uint processId);
         [DllImport("user32")] private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32")] private static extern IntPtr GetClipboardOwner();
     }
 }

@@ -1,12 +1,12 @@
-# AnyMargin v0.6.5
+# AnyMargin v0.6.6
 
-Blocked sign-in pages offer **Open sign-in page** as the primary action. After external browser sign-in, return to AnyMargin to reload the existing AI sidebar. The workspace stays open during the handoff.
+Fixes the selection shortcut when a reader copies fresh text but Windows reports no clipboard owner (`HWND=0`). The divider guide now coalesces mouse updates and moves a lightweight solid window. Both panes resize when the divider is released.
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.5/AnyMargin-0.6.5-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.6/AnyMargin-0.6.6-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
 
 ## 简体中文
 
-登录跳转被拦时，页面只显示「打开登录页」入口。完成浏览器里的网络登录后，切回 AnyMargin 即可重新加载原来的 AI 侧栏。切换期间会保留工作台。
+修复选区已复制但 Windows 返回 `HWND=0` 导致快捷键无法插入的问题。拖动分隔线时合并鼠标更新，用轻量预览线显示目标位置，松手后两栏一起调整。
 
 从上方下载 ZIP，完整解压后运行 `AnyMargin.exe`。升级前请先保存草稿，并从系统托盘退出旧版。
 

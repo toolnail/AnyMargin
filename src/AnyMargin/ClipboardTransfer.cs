@@ -16,6 +16,7 @@ namespace AnyMargin
         internal static string LastSourceKind { get; private set; }
         private const uint UnicodeText = 13;
         private const uint Bitmap = 2;
+        private const int ExplicitCopyWindowMs = 850;
         private static readonly uint IncludeInHistory = RegisterClipboardFormat("CanIncludeInClipboardHistory");
         private static readonly uint UploadToCloud = RegisterClipboardFormat("CanUploadToCloudClipboard");
         private static readonly uint OleObject = RegisterClipboardFormat("DataObject");
@@ -312,8 +313,9 @@ namespace AnyMargin
         }
 
         internal static async Task<Tuple<ClipboardResult, string>> Capture(IntPtr owner, ReaderWindow reader, Func<bool> isCurrent = null,
-            bool allowBrokerCopy = false)
+            bool allowExplicitCopyFallback = false)
         {
+            LastSourceKind = null;
             // A global Alt shortcut may arrive before the key-up events.
             var clock = Stopwatch.StartNew();
             while (!Native.ModifiersUp() && reader.IsForeground && clock.ElapsedMilliseconds < 1200)
@@ -334,6 +336,7 @@ namespace AnyMargin
 
                 clock.Restart();
                 bool unknownSource = false;
+                bool sawForeignOwner = false;
                 do
                 {
                     // Verify and restore under one clipboard lock, leaving unrelated writes intact.
@@ -349,10 +352,16 @@ namespace AnyMargin
                     // Drawboard clears the selection on copy. A second Ctrl+C cannot verify it.
                     // Accept a fresh system-broker update only for an explicit action, while
                     // the same packaged reader continuously owns focus. Never poll old text.
-                    bool broker = !direct && allowBrokerCopy && observed != sequence && clock.ElapsedMilliseconds <= 850 &&
+                    bool broker = !direct && allowExplicitCopyFallback && observed != sequence &&
+                        clock.ElapsedMilliseconds <= ExplicitCopyWindowMs &&
                         PackagedClipboard.IsDrawboardBroker(reader, observedOwner);
-                    if (!direct && !broker)
+                    // A transient publisher can disappear before the clipboard is read.
+                    // Limit ownerless data to an explicit copy with a pinned reader scope.
+                    bool ownerless = observedOwner == IntPtr.Zero && CanUseOwnerlessCopy(
+                        allowExplicitCopyFallback && isCurrent != null, observed, sequence, sawForeignOwner, clock.ElapsedMilliseconds);
+                    if (!direct && !broker && !ownerless)
                     {
+                        if (observedOwner != IntPtr.Zero) sawForeignOwner = true;
                         unknownSource = true;
                         LastSourceKind = observedOwner == IntPtr.Zero ? "HWND=0" :
                             Native.ProcessName(Native.ProcessId(observedOwner)) + " / " + Native.ClassName(observedOwner);
@@ -365,10 +374,11 @@ namespace AnyMargin
                         IntPtr source = GetClipboardOwner();
                         if (GetClipboardSequenceNumber() == sequence && source == originalOwner) continue;
                         if (source != observedOwner || GetClipboardSequenceNumber() != observed) continue;
-                        if (!direct && (!reader.IsForeground || isCurrent?.Invoke() == false)) return Result(ClipboardResult.Interrupted);
+                        if (!direct && (!CanCopyFrom(reader) || isCurrent?.Invoke() == false ||
+                            (ownerless && !Native.ModifiersUp()))) return Result(ClipboardResult.Interrupted);
                         var bytes = Read(UnicodeText, Selection.MaxText * 2, prefix: true);
                         string text = bytes == null ? null : Encoding.Unicode.GetString(bytes, 0, bytes.Length & ~1).Split('\0')[0];
-                        if (broker && string.IsNullOrWhiteSpace(text)) continue;
+                        if (!direct && string.IsNullOrWhiteSpace(text)) continue;
                         if (!snapshot.Restore()) return Result(ClipboardResult.RestoreFailed, text);
                         return string.IsNullOrWhiteSpace(text) ? Result(ClipboardResult.NoText) : Result(ClipboardResult.Captured, text);
                     }
@@ -377,6 +387,10 @@ namespace AnyMargin
                 return Result(unknownSource ? ClipboardResult.SourceMismatch : ClipboardResult.NoText);
             }
         }
+
+        internal static bool CanUseOwnerlessCopy(bool explicitScopePinned, uint observed, uint original,
+            bool sawForeignOwner, long elapsedMs) => explicitScopePinned && observed != original &&
+            !sawForeignOwner && elapsedMs <= ExplicitCopyWindowMs;
 
         private static Tuple<ClipboardResult, string> Result(ClipboardResult result, string text = null) => Tuple.Create(result, text);
     }

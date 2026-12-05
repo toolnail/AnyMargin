@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.6
+
+- Accept fresh ownerless clipboard text during a scoped, explicit selection shortcut.
+- Move a solid native divider guide at a coalesced rate. Resize both panes together on release.
+
 ## 0.6.5
 
 - Make **Open sign-in page** the primary action when a sign-in redirect is blocked.
