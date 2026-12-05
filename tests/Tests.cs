@@ -38,6 +38,7 @@ namespace AnyMargin
             Run("current file and local siblings stay scoped to the folder", NearbyDocuments);
             Run("settings round trip and previous config defaults", SettingsRoundTrip);
             Run("proxy endpoints accept explicit ports without accepting browser switches or credentials", ProxyEndpoints);
+            Run("company proxy script URLs accept browser-safe HTTP and HTTPS addresses", ProxyScripts);
             Run("upgrade preserves the settings directory without merging profiles", UpgradeDirectory);
             Run("upgrade recognizes only the previous startup command", UpgradeStartup);
             Run("malformed settings recovery", SettingsRecovery);
@@ -175,6 +176,7 @@ namespace AnyMargin
             File.WriteAllText(Path.Combine(directory, "settings.json"), "{\"Ratio\":0.33}");
             saved = store.Load(out recovered);
             Check(!recovered && saved.Ratio == .33 && saved.DocumentPrompt == null && saved.ProxyServer == null &&
+                saved.ProxyPacUrl == null &&
                 saved.AutoSelect && saved.Provider == "chatgpt" && saved.Hotkeys["Capture"] == "Alt+C");
         });
 
@@ -193,6 +195,25 @@ namespace AnyMargin
                 "host:80;direct://", "host:80 --no-proxy-server", "http://host%0a:80", "http://host:80\\bad",
                 "socks5://[not-ipv6]:1080" })
                 Check(!BrowserProxy.TryNormalize(invalid, out _), invalid);
+        }
+
+        private static void ProxyScripts()
+        {
+            Check(BrowserProxy.TryNormalizePac("", out var system) && system == null);
+            Check(BrowserProxy.TryNormalizePac(" https://net.example.com/config/pac?id=3 ", out var script) &&
+                script == "https://net.example.com/config/pac?id=3");
+            Check(BrowserProxy.TryNormalizePac("http://[::1]:8090/wpad.dat", out _));
+            foreach (string invalid in new[] { "file:///proxy.pac", "net.example.com/proxy.pac", "ftp://net.example.com/proxy.pac",
+                "https://user:secret@net.example.com/proxy.pac", "https://net.example.com/proxy.pac#fragment",
+                "https://net.example.com:0/proxy.pac", "https://net.example.com/a b", "https://net.example.com/a\"",
+                "https://net.example.com/a --no-proxy-server" })
+                Check(!BrowserProxy.TryNormalizePac(invalid, out _), invalid);
+            WithConfig((directory, store) =>
+            {
+                store.Save(new Settings { ProxyPacUrl = script });
+                var settings = store.Load(out bool recovered);
+                Check(!recovered && settings.ProxyServer == null && settings.ProxyPacUrl == script);
+            });
         }
 
         private static void UpgradeDirectory() => WithConfig((directory, unused) =>
@@ -293,9 +314,13 @@ namespace AnyMargin
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 view.ShowProvider(provider, ChatState.Loading);
                 Check(button.Visibility == Visibility.Collapsed);
-                view.ShowProvider(provider, ChatState.NetworkError);
+                view.ShowProvider(provider, ChatState.NetworkError, null, "net::ERR_TUNNEL_CONNECTION_FAILED", "WebPacProxy");
+                Check(group.Children.OfType<TextBlock>().Any(element => element.Visibility == Visibility.Visible &&
+                    element.Text == "Proxy script (PAC) · net::ERR_TUNNEL_CONNECTION_FAILED"));
                 Check(button.Visibility == Visibility.Visible && (string)button.Content == "Retry");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.ShowProvider(provider, ChatState.AwaitingSignIn);
+                Check(!group.Children.OfType<TextBlock>().Any(element => element.Text.Contains("ERR_TUNNEL")));
             }
             Check(signIns == ChatProvider.All.Count && retries == ChatProvider.All.Count);
         }

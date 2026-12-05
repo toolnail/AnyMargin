@@ -64,7 +64,7 @@ namespace AnyMargin
             this.store = store;
             this.startupReader = startupReader;
             settings = store.Load(out bool recovered);
-            chat = new ChatHost(store.WebProfile, settings.ProxyServer);
+            chat = new ChatHost(store.WebProfile, settings.ProxyServer, settings.ProxyPacUrl);
             chat.SelectProvider(ChatProvider.Find(settings.Provider));
             strings = new Strings(settings.Language);
             if (recovered) diagnostic = "ConfigRecovered";
@@ -218,7 +218,7 @@ namespace AnyMargin
 
             offlineCard.Children.Clear();
             welcome = new ProviderWelcome(strings, dark, raised, foreground, muted,
-                async () => await chat.NavigateToLogin(), async () => await chat.Reload());
+                async () => await chat.OpenProvider(), async () => await chat.Reload());
             offlineCard.Children.Add(welcome);
             RefreshChat();
         }
@@ -414,7 +414,7 @@ namespace AnyMargin
             RefreshPendingInsertion();
             if (welcome == null) return;
             offlineCard.Visibility = chat.State == ChatState.Ready ? Visibility.Collapsed : Visibility.Visible;
-            welcome.ShowProvider(chat.Provider, chat.State, chat.NetworkMessage);
+            welcome.ShowProvider(chat.Provider, chat.State, chat.NetworkMessage, chat.NetworkDetail, chat.ProxyMode);
         }
 
         private string ChooseContextFile(Window owner)
@@ -754,11 +754,28 @@ namespace AnyMargin
             DockPanel.SetDock(foot, Dock.Bottom); layout.Children.Add(foot);
             var body = new StackPanel();
             layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            var proxy = Field(body, "ProxyServer", settings.ProxyServer ?? "");
+            int selectedProxy = !string.IsNullOrWhiteSpace(settings.ProxyPacUrl) ? 2 :
+                !string.IsNullOrWhiteSpace(settings.ProxyServer) ? 1 : 0;
+            var proxyMode = Combo(body, "ProxyMode", new[] { "WebSystemProxy", "WebManualProxy", "WebPacProxy" }, selectedProxy);
+            var fixedFields = new StackPanel();
+            var proxy = Field(fixedFields, "ProxyServer", settings.ProxyServer ?? "");
             proxy.MaxLength = 280;
+            body.Children.Add(fixedFields);
+            var pacFields = new StackPanel();
+            var pac = Field(pacFields, "ProxyPac", settings.ProxyPacUrl ?? "");
+            body.Children.Add(pacFields);
             var proxyHelp = Label(strings["ProxyHelp"], muted);
             proxyHelp.Margin = new Thickness(0, 3, 0, 8);
             body.Children.Add(proxyHelp);
+            void UpdateProxyFields()
+            {
+                fixedFields.Visibility = proxyMode.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+                pacFields.Visibility = proxyMode.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+                proxyHelp.Text = strings[proxyMode.SelectedIndex == 1 ? "ProxyFixedHelp" :
+                    proxyMode.SelectedIndex == 2 ? "ProxyPacHelp" : "ProxyHelp"];
+            }
+            proxyMode.SelectionChanged += (sender, args) => UpdateProxyFields();
+            UpdateProxyFields();
             var autoSelect = Check(body, "AutoSelect", settings.AutoSelect);
             var clipboard = Check(body, "AutoClipboard", settings.ClipboardOnDrag);
             var backgroundPrompt = PromptField(body);
@@ -780,8 +797,12 @@ namespace AnyMargin
                     !int.TryParse(delay.Text, out int ms) || ms < 80 || ms > 1000 ||
                     !int.TryParse(distance.Text, out int px) || px < 5 || px > 80)
                 { errorMessage.Text = strings["InvalidNumbers"]; return; }
-                if (!BrowserProxy.TryNormalize(proxy.Text, out string proxyServer))
+                if (!BrowserProxy.TryNormalize(proxyMode.SelectedIndex == 1 ? proxy.Text : null, out string proxyServer) ||
+                    (proxyMode.SelectedIndex == 1 && proxyServer == null))
                 { errorMessage.Text = strings["ProxyInvalid"]; proxy.Focus(); return; }
+                if (!BrowserProxy.TryNormalizePac(proxyMode.SelectedIndex == 2 ? pac.Text : null, out string pacUrl) ||
+                    (proxyMode.SelectedIndex == 2 && pacUrl == null))
+                { errorMessage.Text = strings["ProxyPacInvalid"]; pac.Focus(); return; }
                 var used = new HashSet<uint>();
                 foreach (var input in hotkeyInputs.Values)
                 {
@@ -791,8 +812,10 @@ namespace AnyMargin
                 }
                 settings.AutoSelect = autoSelect.IsChecked == true;
                 settings.ClipboardOnDrag = clipboard.IsChecked == true;
-                bool proxyChanged = !string.Equals(settings.ProxyServer, proxyServer, StringComparison.Ordinal);
+                bool proxyChanged = !string.Equals(settings.ProxyServer, proxyServer, StringComparison.Ordinal) ||
+                    !string.Equals(settings.ProxyPacUrl, pacUrl, StringComparison.Ordinal);
                 settings.ProxyServer = proxyServer;
+                settings.ProxyPacUrl = pacUrl;
                 SavePrompt(backgroundPrompt.Text);
                 settings.Tray = keepTray.IsChecked == true;
                 settings.Debounce = ms;

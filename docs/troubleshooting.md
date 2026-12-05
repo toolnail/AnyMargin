@@ -16,7 +16,7 @@
 | Clipboard protection prevents capture | The fallback preserves supported rich text, screenshots and registered memory formats. Clipboard data Windows will not let the app read or restore is left in place. |
 | Website and reader themes differ | Set ChatGPT appearance to System and choose Match reader toolbar in workspace Settings. A fixed Light or Dark setting can help with readers that use mixed chrome. |
 | Shortcut fails | Choose a different Windows shortcut and leave unused shortcuts blank. |
-| The website does not load | Check your network, WebView2 Runtime and [proxy settings](#proxy-settings), then retry. |
+| The website does not load | Check the error code and active proxy mode below the message. If the same address works in Edge but a manual proxy is set in AnyMargin, choose Windows proxy settings and fully restart. See [proxy settings](#proxy-settings). |
 | Login or OAuth fails | Use your account’s original sign-in method. Some providers restrict embedded sign-in. A session in a separate browser does not sign you into the sidebar. For ChatGPT, see [OpenAI’s sign-in help](https://help.openai.com/en/articles/7426629-why-cant-i-log-in-to-chatgpt). |
 | Settings reset | A malformed settings file loads defaults. A prior settings file may exist beside it as `settings.json.bak`. Exit before editing or restoring configuration. |
 
@@ -24,12 +24,16 @@ The About dialog shows the latest status. Reports should use the synthetic docum
 
 ## Proxy settings
 
-Leave **Settings → AI sidebar proxy** blank to use Windows proxy settings, including a company-provided automatic configuration script if Windows is set up to use it. For a manual proxy, enter a full address such as `http://proxy.example.com:8080`, or enter the host and port to use HTTP. HTTP, HTTPS and SOCKS5 are supported. Save, exit AnyMargin from the notification area and open it again. This setting applies to all AI providers in AnyMargin.
+Under **Settings → AI sidebar proxy**, choose **Windows proxy settings** for the default behavior, including any automatic configuration set in Windows. Select **Manual proxy** to enter an HTTP, HTTPS or SOCKS5 address such as `http://proxy.example.com:8080`. Select **Proxy script (PAC)** if IT supplied a script URL for this app. Save, exit AnyMargin from the notification area and open it again. All AI providers share this setting.
+
+If Edge opens the service while the sidebar fails, check which proxy mode is shown under the error. An Edge browser policy or extension can choose a route that does not apply to WebView2. Provide the AI service name, active proxy mode and error code when reporting the problem. Leave out credentials and internal URLs.
 
 Use the proxy address and protocol your IT team provides. An HTTP proxy can carry HTTPS sites over a tunnel. Enter credentials only in the WebView2 authentication prompt if it appears. If the proxy returns HTTP 407, fails to resolve, shows a certificate error, or blocks the site, ask IT to verify your access, Windows certificate trust and the service's domains. Edge does not support SOCKS5 authentication.
 
 ## 公司网络与代理
 
-默认沿用 Windows 系统代理。如果公司给出了固定地址，在 **设置 → AI 侧栏代理** 填写如 `http://proxy.example.com:8080` 的地址。支持 HTTP、HTTPS 和 SOCKS5，端口可以按实际配置填写。保存后从系统托盘退出 AnyMargin，再重新打开。四家 AI 侧栏共用此设置，清空后恢复使用 Windows 系统代理。
+在 **设置 → AI 侧栏代理** 选择 **跟随 Windows 代理**，即可使用系统代理及其自动配置。公司给出固定地址时选择 **手动代理**，例如 `http://proxy.example.com:8080`。公司给出脚本地址时选择 **自动代理脚本（PAC）**。保存后从系统托盘退出 AnyMargin，再重新打开。四家 AI 侧栏共用此设置。
+
+如果 Edge 能打开同一网站，AnyMargin 却失败，先核对错误提示下的代理模式。Edge 自己的策略或扩展可能让它走另一条连接路径。反馈问题时请提供服务名、代理模式和错误码，略去内部网址和账号密码。
 
 代理地址和协议请以公司 IT 提供的信息为准。需要认证时，在 WebView2 的认证提示里输入账号。遇到 HTTP 407、代理地址无法解析、公司证书或站点访问限制时，请联系 IT 确认网络权限和证书。Edge 的 SOCKS5 代理不支持认证。

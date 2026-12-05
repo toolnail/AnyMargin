@@ -22,6 +22,7 @@ namespace AnyMargin
         private readonly Grid surface = new Grid();
         private readonly string profile;
         private readonly string proxyServer;
+        private readonly string proxyPacUrl;
         private Task<CoreWebView2Environment> environment;
         private ChatSession active;
         private int providerRevision;
@@ -33,13 +34,17 @@ namespace AnyMargin
         internal string Origin => active.Origin;
         internal string LastInsertionDiagnostic => active.LastInsertionDiagnostic;
         internal string NetworkMessage => active.NetworkMessage;
+        internal string NetworkDetail => active.NetworkDetail;
+        internal string ProxyMode => !string.IsNullOrWhiteSpace(proxyPacUrl) ? "WebPacProxy" :
+            !string.IsNullOrWhiteSpace(proxyServer) ? "WebManualProxy" : "WebSystemProxy";
         internal FrameworkElement Surface => surface;
         internal event Action Changed;
 
-        internal ChatHost(string profileDirectory, string proxyServer = null)
+        internal ChatHost(string profileDirectory, string proxyServer = null, string proxyPacUrl = null)
         {
             profile = profileDirectory;
             this.proxyServer = proxyServer;
+            this.proxyPacUrl = proxyPacUrl;
             SelectProvider(ChatProvider.Default);
         }
 
@@ -64,7 +69,7 @@ namespace AnyMargin
         private Task<CoreWebView2Environment> EnsureEnvironment()
         {
             if (environment == null || environment.IsFaulted || environment.IsCanceled)
-                environment = CoreWebView2Environment.CreateAsync(null, profile, BrowserProxy.CreateOptions(proxyServer));
+                environment = CoreWebView2Environment.CreateAsync(null, profile, BrowserProxy.CreateOptions(proxyServer, proxyPacUrl));
             return environment;
         }
 
@@ -74,7 +79,7 @@ namespace AnyMargin
             foreach (var session in sessions.Values) session.SetDarkTheme(dark);
         }
 
-        internal Task NavigateToLogin() => active.Navigate(active.Provider.LoginAddress);
+        internal Task OpenProvider() => active.Navigate(active.Provider.Address);
         internal Task Reload() => active.Reload();
         internal Task<ChatState> ProbeOfficialLogin() => active.ProbeOfficialLogin();
         internal Task<bool> LoadOfflineComposerFixture() => active.LoadOfflineComposerFixture();
@@ -152,6 +157,7 @@ namespace AnyMargin
         private ulong navigationId;
         private int navigationRevision;
         private bool navigating;
+        private readonly WebNavigationError navigationError = new WebNavigationError();
         private TaskCompletionSource<bool> composerCommit;
         private bool darkTheme;
         private Window loginWindow;
@@ -161,6 +167,7 @@ namespace AnyMargin
         internal string Origin { get; private set; }
         internal string LastInsertionDiagnostic { get; private set; } = "ComposerUnavailable";
         internal string NetworkMessage { get; private set; }
+        internal string NetworkDetail { get; private set; }
         internal FrameworkElement Surface => view;
         internal event Action Changed;
 
@@ -191,6 +198,8 @@ namespace AnyMargin
             int revision = navigationRevision;
             destination = address;
             NetworkMessage = null;
+            NetworkDetail = null;
+            navigationError.Clear();
             SetState(ChatState.Loading);
             try
             {
@@ -199,7 +208,11 @@ namespace AnyMargin
             }
             catch (Exception error) when (WebViewFailure(error))
             {
-                if (!disposed) SetState(ChatState.RuntimeError);
+                if (!disposed && revision == navigationRevision)
+                {
+                    NetworkDetail = "0x" + error.HResult.ToString("X8");
+                    SetState(ChatState.RuntimeError);
+                }
             }
         }
 
@@ -361,7 +374,7 @@ namespace AnyMargin
 
         internal async Task<ChatState> ProbeOfficialLogin()
         {
-            await Navigate(Provider.LoginAddress);
+            await Navigate(Provider.Address);
             for (int tick = 0; tick < 60 && State == ChatState.Loading; tick++) await Task.Delay(200);
             return State;
         }
@@ -397,8 +410,23 @@ namespace AnyMargin
             };
             browser.ProcessFailed += (sender, args) =>
             {
-                if (!disposed) SetState(ChatState.RuntimeError);
+                if (!disposed)
+                {
+                    NetworkDetail = args.ProcessFailedKind.ToString();
+                    SetState(ChatState.RuntimeError);
+                }
             };
+            try
+            {
+                await navigationError.Listen(browser, () => !disposed && (navigating || State == ChatState.Loading ||
+                    (State == ChatState.NetworkError && NetworkDetail == "Unknown")), code =>
+                {
+                    if (State != ChatState.NetworkError || NetworkDetail != "Unknown") return;
+                    NetworkDetail = code;
+                    Changed?.Invoke();
+                });
+            }
+            catch (Exception error) when (WebViewFailure(error)) { }
             return environment;
         }
 
@@ -477,6 +505,8 @@ namespace AnyMargin
                 if (!disposed && args.IsRedirected && args.NavigationId == navigationId)
                 {
                     navigating = false;
+                    NetworkMessage = "WebBlockedRedirect";
+                    NetworkDetail = "BlockedRedirect";
                     SetState(ChatState.NetworkError);
                 }
                 return;
@@ -492,12 +522,17 @@ namespace AnyMargin
             navigating = false;
             if (args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
             {
-                if (State == ChatState.Loading) SetState(ChatState.NetworkError);
+                if (State == ChatState.Loading)
+                {
+                    NetworkDetail = args.WebErrorStatus.ToString();
+                    SetState(ChatState.NetworkError);
+                }
                 return;
             }
             if (!args.IsSuccess)
             {
                 NetworkMessage = null;
+                NetworkDetail = FormatNavigationError(args.WebErrorStatus, args.HttpStatusCode, navigationError.Code);
                 switch (args.WebErrorStatus)
                 {
                     case CoreWebView2WebErrorStatus.ValidProxyAuthenticationRequired:
@@ -513,6 +548,14 @@ namespace AnyMargin
                 if (args.HttpStatusCode == 407) NetworkMessage = "WebProxyAuthentication";
             }
             SetState(args.IsSuccess ? ChatState.Ready : ChatState.NetworkError);
+        }
+
+        private static string FormatNavigationError(CoreWebView2WebErrorStatus status, int httpStatus, string browserError)
+        {
+            if (httpStatus < 400 || httpStatus > 599) return browserError ?? status.ToString();
+            string http = "HTTP " + httpStatus.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return browserError != null ? http + " · " + browserError :
+                status == CoreWebView2WebErrorStatus.Unknown ? http : http + " · " + status;
         }
 
         private void SetState(ChatState state)

@@ -1,12 +1,12 @@
-# AnyMargin v0.6.2
+# AnyMargin v0.6.3
 
-The AI sidebar uses the Windows proxy by default. Enter an HTTP, HTTPS or SOCKS5 proxy in **Settings → AI sidebar proxy** to use a specific host and port, then exit and restart AnyMargin. Proxy authentication and certificate errors now show more specific guidance.
+The sidebar opens each AI service's main page and uses the Windows proxy by default. If your IT team provides a proxy script URL, choose **Settings → AI sidebar proxy → Proxy script (PAC)**, save and restart. When a page fails to load, the sidebar shows the active proxy mode and an available browser error code.
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.2/AnyMargin-0.6.2-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.3/AnyMargin-0.6.3-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
 
 ## 简体中文
 
-AI 侧栏默认使用 Windows 系统代理。可在 **设置 → AI 侧栏代理** 填写公司或本机提供的 HTTP、HTTPS 或 SOCKS5 地址及端口，退出并重新打开后生效。新版也会区分代理认证与证书错误。
+侧栏先打开 AI 官网首页，默认沿用 Windows 系统代理。如果公司 IT 提供了自动代理脚本，可以在 **设置 → AI 侧栏代理 → 自动代理脚本（PAC）** 填写，保存并重启后生效。连接失败时，侧栏会显示当前代理模式和可用的浏览器错误码。
 
 从上方下载 ZIP，完整解压后运行 `AnyMargin.exe`。升级前请先保存草稿，并从系统托盘退出旧版。
 

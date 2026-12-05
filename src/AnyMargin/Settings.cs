@@ -20,6 +20,7 @@ namespace AnyMargin
         [DataMember] public bool Tray;
         [DataMember] public string DocumentPrompt;
         [DataMember(EmitDefaultValue = false)] public string ProxyServer;
+        [DataMember(EmitDefaultValue = false)] public string ProxyPacUrl;
         [DataMember] public Dictionary<string, string> Hotkeys = DefaultHotkeys();
         [DataMember] public Dictionary<string, string> Prompts = new Dictionary<string, string>();
         [DataMember] public int[] Window;

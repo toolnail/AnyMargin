@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3
+
+- Open each AI service's main page so users can start sign-in from the same page they use in a browser.
+- Add support for a company-provided automatic proxy script (PAC) while keeping Windows proxy settings as the default.
+- Show the active proxy mode and available browser error code when the sidebar cannot load.
+
 ## 0.6.2
 
 - Allow a manual HTTP, HTTPS or SOCKS5 proxy for the AI sidebar, with Windows proxy settings as the default.

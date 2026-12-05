@@ -14,6 +14,8 @@ namespace AnyMargin
         private readonly TextBlock name = new TextBlock { TextAlignment = TextAlignment.Center, FontWeight = FontWeights.SemiBold };
         private readonly TextBlock message = new TextBlock { TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+        private readonly TextBlock detail = new TextBlock { TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), FontSize = 12 };
         private readonly Button action;
         private ChatProvider provider;
         private ChatState state;
@@ -27,6 +29,7 @@ namespace AnyMargin
             UseLayoutRounding = true;
             name.Foreground = foreground;
             message.Foreground = muted;
+            detail.Foreground = muted;
             action = ActionButton(foreground, background);
             action.Click += (sender, args) =>
             {
@@ -36,6 +39,7 @@ namespace AnyMargin
             group.Children.Add(logo);
             group.Children.Add(name);
             group.Children.Add(message);
+            group.Children.Add(detail);
             group.Children.Add(action);
             Children.Add(new ScrollViewer
             {
@@ -46,7 +50,8 @@ namespace AnyMargin
             SizeChanged += (sender, args) => Fit();
         }
 
-        internal void ShowProvider(ChatProvider selected, ChatState current, string networkMessage = null)
+        internal void ShowProvider(ChatProvider selected, ChatState current, string networkMessage = null,
+            string networkDetail = null, string proxyMode = "WebSystemProxy")
         {
             provider = selected;
             state = current;
@@ -59,6 +64,9 @@ namespace AnyMargin
             message.Visibility = signIn ? Visibility.Collapsed : Visibility.Visible;
             message.Text = signIn ? "" : strings[current == ChatState.NetworkError ? (networkMessage ?? "WebNetwork") :
                 current == ChatState.RuntimeError ? "WebRuntime" : "WebLoading"];
+            bool showDetail = error && !string.IsNullOrEmpty(networkDetail);
+            detail.Visibility = showDetail ? Visibility.Visible : Visibility.Collapsed;
+            detail.Text = showDetail ? strings[proxyMode] + " · " + networkDetail : "";
             Fit();
         }
 

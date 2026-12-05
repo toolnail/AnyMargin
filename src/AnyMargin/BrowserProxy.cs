@@ -30,13 +30,32 @@ namespace AnyMargin
             return true;
         }
 
-        internal static CoreWebView2EnvironmentOptions CreateOptions(string setting)
+        internal static bool TryNormalizePac(string input, out string address)
         {
-            if (!TryNormalize(setting, out string address)) throw new InvalidOperationException("The proxy address is invalid.");
-            return address == null ? null : new CoreWebView2EnvironmentOptions
+            address = null;
+            if (string.IsNullOrWhiteSpace(input)) return true;
+            string value = input.Trim();
+            foreach (char character in value)
             {
-                AdditionalBrowserArguments = "--proxy-server=" + address
-            };
+                if (char.IsWhiteSpace(character) || char.IsControl(character) || character == '"' || character == '\\')
+                    return false;
+            }
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || uri.Port < 1)
+                return false;
+            address = uri.AbsoluteUri;
+            return true;
+        }
+
+        internal static CoreWebView2EnvironmentOptions CreateOptions(string fixedSetting, string pacSetting = null)
+        {
+            if (!TryNormalize(fixedSetting, out string server) || !TryNormalizePac(pacSetting, out string pac) ||
+                (server != null && pac != null))
+                throw new InvalidOperationException("The proxy settings are invalid.");
+            if (server == null && pac == null) return null;
+            return new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments =
+                server != null ? "--proxy-server=" + server : "--proxy-pac-url=" + pac };
         }
     }
 }
