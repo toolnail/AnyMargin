@@ -318,6 +318,14 @@ namespace AnyMargin
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 view.ShowProvider(provider, ChatState.Loading);
                 Check(button.Visibility == Visibility.Collapsed);
+                view.ShowProvider(provider, ChatState.RuntimeError, "WebStartupTimeout", "Timeout");
+                Check(button.Visibility == Visibility.Visible && (string)button.Content == "Retry");
+                Check(group.Children.OfType<TextBlock>().Any(element => element.Visibility == Visibility.Visible &&
+                    element.Text.StartsWith("The embedded browser took too long to start.", StringComparison.Ordinal)));
+                view.ShowProvider(provider, ChatState.NetworkError, "WebOpeningTimeout", "Timeout", "WebSystemProxy");
+                Check(button.Visibility == Visibility.Visible && (string)button.Content == "Retry");
+                Check(group.Children.OfType<TextBlock>().Any(element => element.Visibility == Visibility.Visible &&
+                    element.Text.StartsWith("The site took too long to respond.", StringComparison.Ordinal)));
                 view.ShowProvider(provider, ChatState.NetworkError, null, "net::ERR_TUNNEL_CONNECTION_FAILED", "WebPacProxy");
                 Check(group.Children.OfType<TextBlock>().Any(element => element.Visibility == Visibility.Visible &&
                     element.Text == "Proxy script (PAC) · net::ERR_TUNNEL_CONNECTION_FAILED"));

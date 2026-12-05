@@ -71,7 +71,7 @@ namespace AnyMargin
             message.Visibility = signIn ? Visibility.Collapsed : Visibility.Visible;
             message.Text = signIn ? "" : strings[waitingForExternalLogin ? "NetworkLoginExternalWaiting" :
                 current == ChatState.NetworkError ? (networkMessage ?? "WebNetwork") :
-                current == ChatState.RuntimeError ? "WebRuntime" : "WebLoading"];
+                current == ChatState.RuntimeError ? (networkMessage ?? "WebRuntime") : "WebLoading"];
             bool showDetail = error && !string.IsNullOrEmpty(networkDetail);
             detail.Visibility = showDetail ? Visibility.Visible : Visibility.Collapsed;
             detail.Text = showDetail ? strings[proxyMode] + " · " + networkDetail : "";

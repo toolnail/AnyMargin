@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -156,12 +157,17 @@ namespace AnyMargin
         private readonly WebView2 view;
         private readonly Func<Task<CoreWebView2Environment>> ensureEnvironment;
         private Task<CoreWebView2Environment> initialization;
+        private Task diagnosticSetup = Task.CompletedTask;
+        private readonly DispatcherTimer openingDeadline;
+        private TaskCompletionSource<bool> openingEnded;
         private string destination;
         private bool disposed;
         private bool active;
         private bool testPage;
         private ulong navigationId;
         private ulong? blockedNavigation;
+        private ulong? trustedContentId, readyContentId, abandonedNavigation;
+        private bool pageRequested, waitingForRetry;
         private int navigationRevision;
         private bool navigating;
         private readonly WebNavigationError navigationError = new WebNavigationError();
@@ -182,7 +188,8 @@ namespace AnyMargin
         internal FrameworkElement Surface => view;
         internal event Action Changed;
 
-        internal ChatSession(ChatProvider provider, string profileDirectory, Func<Task<CoreWebView2Environment>> ensureEnvironment)
+        internal ChatSession(ChatProvider provider, string profileDirectory, Func<Task<CoreWebView2Environment>> ensureEnvironment,
+            TimeSpan? openingTimeout = null)
         {
             Provider = provider;
             destination = provider.Address;
@@ -190,6 +197,9 @@ namespace AnyMargin
             profile = profileDirectory;
             this.ensureEnvironment = ensureEnvironment;
             view = new WebView2 { Visibility = Visibility.Hidden };
+            openingDeadline = new DispatcherTimer(DispatcherPriority.Normal, view.Dispatcher)
+                { Interval = openingTimeout ?? TimeSpan.FromSeconds(25) };
+            openingDeadline.Tick += (sender, args) => OpeningTimedOut();
             System.Windows.Automation.AutomationProperties.SetName(view, provider.Name);
         }
 
@@ -205,6 +215,11 @@ namespace AnyMargin
             if (disposed || (address != Provider.Address && address != Provider.LoginAddress)) return;
             if (composerCommit != null) await composerCommit.Task;
             if (disposed || !active) return;
+            if (navigating) abandonedNavigation = navigationId;
+            navigating = false;
+            openingEnded?.TrySetResult(true);
+            var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            openingEnded = finished;
             navigationRevision++;
             int revision = navigationRevision;
             destination = address;
@@ -213,14 +228,21 @@ namespace AnyMargin
             networkLoginTarget = null;
             externalLogin.Clear();
             blockedNavigation = null;
+            trustedContentId = readyContentId = null;
+            pageRequested = waitingForRetry = false;
             navigationError.Clear();
             SetState(ChatState.Loading);
             try
             {
-                await EnsureBrowser();
-                if (disposed || revision != navigationRevision) return;
-                await navigationError.SetEnabled(true);
-                if (!disposed && revision == navigationRevision) view.CoreWebView2.Navigate(address);
+                var startup = EnsureBrowser();
+                if (await Task.WhenAny(startup, finished.Task) != startup || disposed || revision != navigationRevision) return;
+                await startup;
+                await TryEnableNavigationDiagnostics(revision);
+                if (!disposed && revision == navigationRevision)
+                {
+                    pageRequested = true;
+                    view.CoreWebView2.Navigate(address);
+                }
             }
             catch (Exception error) when (WebViewFailure(error))
             {
@@ -234,6 +256,31 @@ namespace AnyMargin
         }
 
         internal Task Reload() => Navigate(destination);
+
+        private async Task TryEnableNavigationDiagnostics(int revision)
+        {
+            // Diagnostics are useful for network failures but must not block a page request.
+            var budget = Task.Delay(250);
+            if (await Task.WhenAny(diagnosticSetup, budget) != diagnosticSetup ||
+                disposed || revision != navigationRevision) return;
+            await Task.WhenAny(navigationError.SetEnabled(true), budget);
+        }
+
+        private void OpeningTimedOut()
+        {
+            openingDeadline.Stop();
+            if (disposed || State != ChatState.Loading) return;
+            navigationRevision++;
+            waitingForRetry = true;
+            if (pageRequested && navigating) abandonedNavigation = navigationId;
+            navigating = false;
+            _ = navigationError.SetEnabled(false);
+            NetworkDetail = "Timeout";
+            NetworkMessage = pageRequested ? "WebOpeningTimeout" : "WebStartupTimeout";
+            SetState(pageRequested ? ChatState.NetworkError : ChatState.RuntimeError);
+            try { if (pageRequested) view.CoreWebView2?.Stop(); }
+            catch (Exception error) when (WebViewFailure(error)) { }
+        }
 
         internal Task FinishNetworkLogin() => active && !disposed && WaitingForExternalLogin ? Reload() : Task.CompletedTask;
 
@@ -453,7 +500,8 @@ namespace AnyMargin
         {
             browser = null;
             source = null;
-            if (disposed || !active || navigating || loginWindow != null || State != ChatState.Ready) return false;
+            if (disposed || !active || (navigating && readyContentId != navigationId) ||
+                loginWindow != null || State != ChatState.Ready) return false;
             try
             {
                 browser = view.CoreWebView2;
@@ -498,6 +546,8 @@ namespace AnyMargin
             ApplyColorScheme(browser);
             browser.NavigationStarting += OnNavigationStarting;
             browser.NavigationCompleted += OnNavigationCompleted;
+            browser.ContentLoading += OnContentLoading;
+            browser.DOMContentLoaded += OnDomContentLoaded;
             browser.NewWindowRequested += (sender, args) => OpenLoginPopup(environment, args);
             browser.SourceChanged += (sender, args) =>
             {
@@ -517,6 +567,12 @@ namespace AnyMargin
                     SetState(ChatState.RuntimeError);
                 }
             };
+            diagnosticSetup = ListenForNetworkErrors(browser);
+            return environment;
+        }
+
+        private async Task ListenForNetworkErrors(CoreWebView2 browser)
+        {
             try
             {
                 await navigationError.Listen(browser, () => !disposed && (navigating || State == ChatState.Loading ||
@@ -528,7 +584,6 @@ namespace AnyMargin
                 });
             }
             catch (Exception error) when (WebViewFailure(error)) { }
-            return environment;
         }
 
         private Task InitializeView(WebView2 browserView, CoreWebView2Environment environment)
@@ -626,7 +681,7 @@ namespace AnyMargin
         private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs args)
         {
             // Keep the browser document stable while the focused editor receives its native input.
-            if (composerCommit != null)
+            if (composerCommit != null || waitingForRetry || abandonedNavigation == args.NavigationId)
             {
                 args.Cancel = true;
                 return;
@@ -644,7 +699,31 @@ namespace AnyMargin
             navigationRevision++;
             navigationId = args.NavigationId;
             blockedNavigation = null;
+            trustedContentId = readyContentId = null;
             navigating = true;
+        }
+
+        private void OnContentLoading(object sender, CoreWebView2ContentLoadingEventArgs args)
+        {
+            if (disposed || args.NavigationId != navigationId || waitingForRetry || blockedNavigation == args.NavigationId ||
+                abandonedNavigation == args.NavigationId) return;
+            trustedContentId = args.IsErrorPage ? (ulong?)null : args.NavigationId;
+        }
+
+        private void OnDomContentLoaded(object sender, CoreWebView2DOMContentLoadedEventArgs args)
+        {
+            if (disposed || State != ChatState.Loading || args.NavigationId != navigationId ||
+                trustedContentId != args.NavigationId || blockedNavigation == args.NavigationId ||
+                abandonedNavigation == args.NavigationId || waitingForRetry) return;
+            try
+            {
+                string source = view.CoreWebView2?.Source;
+                if (source == "about:blank" || !Provider.AllowsNavigation(source)) return;
+                readyContentId = args.NavigationId;
+                _ = navigationError.SetEnabled(false);
+                SetState(ChatState.Ready);
+            }
+            catch (Exception error) when (WebViewFailure(error)) { }
         }
 
         private void ReportBlockedRedirect(string value)
@@ -660,7 +739,8 @@ namespace AnyMargin
 
         private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs args)
         {
-            if (disposed || args.NavigationId != navigationId) return;
+            if (disposed || args.NavigationId != navigationId || abandonedNavigation == args.NavigationId ||
+                waitingForRetry) return;
             navigating = false;
             _ = navigationError.SetEnabled(false);
             if (blockedNavigation == args.NavigationId) return;
@@ -704,6 +784,13 @@ namespace AnyMargin
 
         private void SetState(ChatState state)
         {
+            openingDeadline.Stop();
+            if (state == ChatState.Loading) openingDeadline.Start();
+            else
+            {
+                openingEnded?.TrySetResult(true);
+                openingEnded = null;
+            }
             State = state;
             UpdateVisibility();
             Changed?.Invoke();
@@ -982,6 +1069,8 @@ namespace AnyMargin
         {
             if (disposed) return;
             disposed = true;
+            openingDeadline.Stop();
+            openingEnded?.TrySetResult(true);
             loginWindow?.Close();
             view.Dispose();
         }

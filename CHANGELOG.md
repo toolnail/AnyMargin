@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.7
+
+- Show AI pages when their HTML is ready so slow page resources do not keep the sidebar on its loading screen.
+- Offer a retry after 25 seconds if the embedded browser or site is still unresponsive.
+
 ## 0.6.6
 
 - Accept fresh ownerless clipboard text during a scoped, explicit selection shortcut.

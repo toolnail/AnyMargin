@@ -86,6 +86,8 @@
   "SignIn": "Sign in",
   "Retry": "Retry",
   "WebLoading": "Opening the official AI site…",
+  "WebOpeningTimeout": "The site took too long to respond. Check your connection and try again.",
+  "WebStartupTimeout": "The embedded browser took too long to start. Try again or exit AnyMargin and reopen it.",
   "ShortcutBusy": "AnyMargin is still handling the previous action. Try the shortcut again when it finishes.",
   "WebNetwork": "Check your connection and the AI sidebar proxy in Settings, then retry.",
   "WebSystemProxy": "Windows proxy settings",

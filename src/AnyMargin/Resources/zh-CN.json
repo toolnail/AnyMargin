@@ -86,6 +86,8 @@
   "SignIn": "登录",
   "Retry": "重试",
   "WebLoading": "正在打开 AI 官网…",
+  "WebOpeningTimeout": "网页响应超时。请检查网络后重试。",
+  "WebStartupTimeout": "内嵌浏览器启动超时。可以重试，或彻底退出 AnyMargin 后重新打开。",
   "ShortcutBusy": "上一项操作还在处理，完成后请再按一次快捷键。",
   "WebNetwork": "无法加载网页。请检查网络和设置中的 AI 侧栏代理，再重试。",
   "WebSystemProxy": "跟随 Windows 代理",

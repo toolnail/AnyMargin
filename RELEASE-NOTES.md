@@ -1,12 +1,12 @@
-# AnyMargin v0.6.6
+# AnyMargin v0.6.7
 
-Fixes the selection shortcut when a reader copies fresh text but Windows reports no clipboard owner (`HWND=0`). The divider guide now coalesces mouse updates and moves a lightweight solid window. Both panes resize when the divider is released.
+The sidebar now shows an AI site once its page is ready, even if images and other resources are still loading. If the browser or site is still unresponsive after 25 seconds, AnyMargin offers a retry.
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.6/AnyMargin-0.6.6-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.7/AnyMargin-0.6.7-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
 
 ## 简体中文
 
-修复选区已复制但 Windows 返回 `HWND=0` 导致快捷键无法插入的问题。拖动分隔线时合并鼠标更新，用轻量预览线显示目标位置，松手后两栏一起调整。
+AI 官网页面就绪后会先显示，图片等资源可以继续加载。如果内嵌浏览器或官网 25 秒内仍无响应，AnyMargin 会提示重试。
 
 从上方下载 ZIP，完整解压后运行 `AnyMargin.exe`。升级前请先保存草稿，并从系统托盘退出旧版。
 
