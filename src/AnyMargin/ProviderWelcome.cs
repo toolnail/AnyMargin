@@ -17,12 +17,12 @@ namespace AnyMargin
         private readonly TextBlock detail = new TextBlock { TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), FontSize = 12 };
         private readonly Button action;
-        private readonly Button networkLogin;
         private ChatProvider provider;
         private ChatState state;
+        private bool offerNetworkLogin, waitingForExternalLogin;
 
         internal ProviderWelcome(Strings strings, bool dark, Brush background, Brush foreground, Brush muted,
-            Action signIn, Action retry, Action openNetworkLogin = null)
+            Action signIn, Action retry, Action openNetworkLogin = null, Action finishNetworkLogin = null)
         {
             this.strings = strings;
             this.dark = dark;
@@ -35,19 +35,15 @@ namespace AnyMargin
             action.Click += (sender, args) =>
             {
                 if (state == ChatState.AwaitingSignIn) signIn();
+                else if (waitingForExternalLogin) finishNetworkLogin?.Invoke();
+                else if (offerNetworkLogin) openNetworkLogin?.Invoke();
                 else if (state == ChatState.NetworkError || state == ChatState.RuntimeError) retry();
             };
-            networkLogin = ActionButton(foreground, background);
-            networkLogin.Content = strings["NetworkLogin"];
-            networkLogin.Margin = new Thickness(0, 6, 0, 0);
-            networkLogin.Visibility = Visibility.Collapsed;
-            networkLogin.Click += (sender, args) => openNetworkLogin?.Invoke();
             group.Children.Add(logo);
             group.Children.Add(name);
             group.Children.Add(message);
             group.Children.Add(detail);
             group.Children.Add(action);
-            group.Children.Add(networkLogin);
             Children.Add(new ScrollViewer
             {
                 Content = group, VerticalAlignment = VerticalAlignment.Center, Focusable = false,
@@ -58,7 +54,8 @@ namespace AnyMargin
         }
 
         internal void ShowProvider(ChatProvider selected, ChatState current, string networkMessage = null,
-            string networkDetail = null, string proxyMode = "WebSystemProxy", bool canOpenNetworkLogin = false)
+            string networkDetail = null, string proxyMode = "WebSystemProxy", bool canOpenNetworkLogin = false,
+            bool externalLoginWaiting = false)
         {
             provider = selected;
             state = current;
@@ -66,11 +63,14 @@ namespace AnyMargin
             name.Text = selected.Name;
             bool signIn = current == ChatState.AwaitingSignIn;
             bool error = current == ChatState.NetworkError || current == ChatState.RuntimeError;
-            action.Content = strings[signIn ? "SignIn" : "Retry"];
+            offerNetworkLogin = error && canOpenNetworkLogin;
+            waitingForExternalLogin = error && externalLoginWaiting;
+            action.Content = strings[signIn ? "SignIn" : waitingForExternalLogin ? "NetworkLoginReturn" :
+                offerNetworkLogin ? "NetworkLogin" : "Retry"];
             action.Visibility = signIn || error ? Visibility.Visible : Visibility.Collapsed;
-            networkLogin.Visibility = error && canOpenNetworkLogin ? Visibility.Visible : Visibility.Collapsed;
             message.Visibility = signIn ? Visibility.Collapsed : Visibility.Visible;
-            message.Text = signIn ? "" : strings[current == ChatState.NetworkError ? (networkMessage ?? "WebNetwork") :
+            message.Text = signIn ? "" : strings[waitingForExternalLogin ? "NetworkLoginExternalWaiting" :
+                current == ChatState.NetworkError ? (networkMessage ?? "WebNetwork") :
                 current == ChatState.RuntimeError ? "WebRuntime" : "WebLoading"];
             bool showDetail = error && !string.IsNullOrEmpty(networkDetail);
             detail.Visibility = showDetail ? Visibility.Visible : Visibility.Collapsed;

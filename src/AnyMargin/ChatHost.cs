@@ -37,6 +37,7 @@ namespace AnyMargin
         internal string NetworkMessage => active.NetworkMessage;
         internal string NetworkDetail => active.NetworkDetail;
         internal bool HasNetworkLogin => active.HasNetworkLogin;
+        internal bool WaitingForExternalLogin => active.WaitingForExternalLogin;
         internal string ProxyMode => !string.IsNullOrWhiteSpace(proxyPacUrl) ? "WebPacProxy" :
             !string.IsNullOrWhiteSpace(proxyServer) ? "WebManualProxy" : "WebSystemProxy";
         internal FrameworkElement Surface => surface;
@@ -84,6 +85,8 @@ namespace AnyMargin
         internal Task OpenProvider() => active.Navigate(active.Provider.Address);
         internal Task Reload() => active.Reload();
         internal Task OpenNetworkLogin(Window owner, Strings strings) => active.OpenNetworkLogin(owner, strings);
+        internal Task FinishNetworkLogin() => active.FinishNetworkLogin();
+        internal void ObserveWorkspaceForeground(bool foreground) => active.ObserveWorkspaceForeground(foreground);
         internal Task<ChatState> ProbeOfficialLogin() => active.ProbeOfficialLogin();
         internal Task<bool> LoadOfflineComposerFixture() => active.LoadOfflineComposerFixture();
         internal async Task<bool> RunOfflineSmoke()
@@ -166,6 +169,7 @@ namespace AnyMargin
         private bool darkTheme;
         private Window loginWindow;
         private Uri networkLoginTarget;
+        private readonly ExternalLoginHandoff externalLogin = new ExternalLoginHandoff();
 
         internal ChatProvider Provider { get; }
         internal ChatState State { get; private set; } = ChatState.AwaitingSignIn;
@@ -174,6 +178,7 @@ namespace AnyMargin
         internal string NetworkMessage { get; private set; }
         internal string NetworkDetail { get; private set; }
         internal bool HasNetworkLogin => State == ChatState.NetworkError && networkLoginTarget != null;
+        internal bool WaitingForExternalLogin => State == ChatState.NetworkError && externalLogin.Waiting;
         internal FrameworkElement Surface => view;
         internal event Action Changed;
 
@@ -206,6 +211,7 @@ namespace AnyMargin
             NetworkMessage = null;
             NetworkDetail = null;
             networkLoginTarget = null;
+            externalLogin.Clear();
             blockedNavigation = null;
             navigationError.Clear();
             SetState(ChatState.Loading);
@@ -229,29 +235,69 @@ namespace AnyMargin
 
         internal Task Reload() => Navigate(destination);
 
+        internal Task FinishNetworkLogin() => active && !disposed && WaitingForExternalLogin ? Reload() : Task.CompletedTask;
+
+        internal void ObserveWorkspaceForeground(bool foreground)
+        {
+            if (!active || disposed || !WaitingForExternalLogin || !externalLogin.Observe(foreground)) return;
+            // Let the workspace finish activation before starting another browser navigation.
+            view.Dispatcher.BeginInvoke(new Action(async () => await FinishNetworkLogin()));
+        }
+
+        internal bool LaunchExternalNetworkLogin(Action<Uri> launch)
+        {
+            if (!active || disposed || !HasNetworkLogin || WaitingForExternalLogin ||
+                networkLoginTarget.Scheme != Uri.UriSchemeHttp) return false;
+            var target = networkLoginTarget;
+            externalLogin.Begin();
+            try
+            {
+                launch(target);
+                if (!disposed && networkLoginTarget == target) Changed?.Invoke();
+                return true;
+            }
+            catch (Exception error) when (WebViewFailure(error))
+            {
+                externalLogin.Clear();
+                if (!disposed) ShowNetworkLoginFailure();
+                return false;
+            }
+        }
+
         internal async Task OpenNetworkLogin(Window owner, Strings strings)
         {
-            if (!active || disposed || !HasNetworkLogin || loginWindow != null) return;
+            if (!active || disposed || !HasNetworkLogin || loginWindow != null || WaitingForExternalLogin) return;
             var target = networkLoginTarget;
-            if (MessageBox.Show(owner, string.Format(strings[target.Scheme == Uri.UriSchemeHttps ?
-                "NetworkLoginConfirm" : "NetworkLoginHttpConfirm"], NetworkLoginTarget.Origin(target)),
-                strings["NetworkLogin"], MessageBoxButton.OKCancel, MessageBoxImage.Warning,
-                MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (owner == null || !owner.IsVisible) owner = Window.GetWindow(view);
+            if (owner == null || !owner.IsVisible) return;
+            try
+            {
+                if (MessageBox.Show(owner, string.Format(strings[target.Scheme == Uri.UriSchemeHttps ?
+                    "NetworkLoginConfirm" : "NetworkLoginHttpConfirm"], NetworkLoginTarget.Origin(target)),
+                    strings["NetworkLogin"], MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                    MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            }
+            catch (Exception error) when (WebViewFailure(error))
+            {
+                if (!disposed) ShowNetworkLoginFailure();
+                return;
+            }
             if (!active || disposed || networkLoginTarget != target) return;
 
             if (target.Scheme == Uri.UriSchemeHttp)
             {
-                try { Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
-                catch (Exception error) when (WebViewFailure(error)) { ShowNetworkLoginFailure(); }
+                LaunchExternalNetworkLogin(address => Process.Start(new ProcessStartInfo(address.AbsoluteUri)
+                    { UseShellExecute = true })?.Dispose());
                 return;
             }
 
-            var popup = new NetworkLoginWindow(owner, Provider, strings, target);
-            loginWindow = popup;
-            popup.Closed += (sender, args) => { if (loginWindow == popup) loginWindow = null; };
-            popup.Finished += async () => { if (active && !disposed) await Reload(); };
+            NetworkLoginWindow popup = null;
             try
             {
+                popup = new NetworkLoginWindow(owner, Provider, strings, target);
+                loginWindow = popup;
+                popup.Closed += (sender, args) => { if (loginWindow == popup) loginWindow = null; };
+                popup.Finished += async () => { if (active && !disposed) await Reload(); };
                 popup.Show();
                 var environment = await ensureEnvironment();
                 if (disposed || !active || loginWindow != popup) return;
@@ -259,9 +305,9 @@ namespace AnyMargin
             }
             catch (Exception error) when (WebViewFailure(error))
             {
-                if (loginWindow == popup)
+                if (popup != null && loginWindow == popup) popup.Close();
+                if (!disposed && active && networkLoginTarget == target)
                 {
-                    popup.Close();
                     ShowNetworkLoginFailure();
                 }
             }
@@ -504,6 +550,15 @@ namespace AnyMargin
 
         private async void OpenLoginPopup(CoreWebView2Environment environment, CoreWebView2NewWindowRequestedEventArgs args)
         {
+            try { await ShowProviderLoginPopup(environment, args); }
+            catch (Exception error) when (WebViewFailure(error))
+            {
+                if (!disposed && active) ShowNetworkLoginFailure();
+            }
+        }
+
+        private async Task ShowProviderLoginPopup(CoreWebView2Environment environment, CoreWebView2NewWindowRequestedEventArgs args)
+        {
             args.Handled = true;
             if (!active || disposed || loginWindow != null || !args.IsUserInitiated ||
                 !Provider.AllowsNavigation(args.OriginalSourceFrameInfo?.Source)) return;
@@ -551,8 +606,13 @@ namespace AnyMargin
                     }));
                     browser.SourceChanged += (sender, changed) =>
                     {
-                        if (Uri.TryCreate(browser.Source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-                            popup.Title = Provider.Name + " · " + uri.IdnHost;
+                        if (disposed || loginWindow != popup) return;
+                        try
+                        {
+                            if (Uri.TryCreate(browser.Source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+                                popup.Title = Provider.Name + " · " + uri.IdnHost;
+                        }
+                        catch (Exception error) when (WebViewFailure(error)) { }
                     };
                     args.NewWindow = browser;
                 }
@@ -590,6 +650,7 @@ namespace AnyMargin
         private void ReportBlockedRedirect(string value)
         {
             navigating = false;
+            externalLogin.Clear();
             networkLoginTarget = NetworkLoginTarget.Parse(value);
             NetworkMessage = networkLoginTarget == null ? "WebBlockedRedirect" : "WebNetworkLoginRedirect";
             NetworkDetail = networkLoginTarget == null ? "BlockedRedirect" :

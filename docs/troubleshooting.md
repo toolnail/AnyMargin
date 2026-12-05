@@ -28,7 +28,7 @@ Under **Settings → AI sidebar proxy**, choose **Windows proxy settings** for t
 
 If Edge opens the service while the sidebar fails, check which proxy mode is shown under the error. An Edge browser policy or extension can choose a route that does not apply to WebView2. Provide the AI service name, active proxy mode and error code when reporting the problem. Leave out credentials and internal URLs.
 
-If sign-in reports **BlockedRedirect**, check the origin displayed below it. Use **Open sign-in page** only after confirming it is your organization's or the AI provider's login site. A confirmed HTTPS address opens in a separate window with the same sidebar profile. Choose **Finish and retry** after signing in. The app prompts again if a different non-provider HTTPS origin is needed. HTTP pages can be handed off to the default browser for the company's sign-in process.
+If sign-in reports **BlockedRedirect**, check the origin displayed below it. Use **Open sign-in page** only after confirming it is your organization's or the AI provider's login site. A confirmed HTTPS address opens in a separate window with the same sidebar profile. Choose **Finish and retry** after signing in. The app prompts again if a different non-provider HTTPS origin is needed. An HTTP sign-in page opens in the default browser. After signing in there, switch back to AnyMargin. The sidebar checks the original page once on return, and you can also choose **Check sign-in and return**. Sign in to the AI service in the sidebar if it asks you to do so.
 
 Use the proxy address and protocol your IT team provides. An HTTP proxy can carry HTTPS sites over a tunnel. Enter credentials only in the WebView2 authentication prompt if it appears. If the proxy returns HTTP 407, fails to resolve, shows a certificate error, or blocks the site, ask IT to verify your access, Windows certificate trust and the service's domains. Edge does not support SOCKS5 authentication.
 
@@ -38,6 +38,6 @@ Use the proxy address and protocol your IT team provides. An HTTP proxy can carr
 
 如果 Edge 能打开同一网站，AnyMargin 却失败，先核对错误提示下的代理模式。Edge 自己的策略或扩展可能让它走另一条连接路径。反馈问题时请提供服务名、代理模式和错误码，略去内部网址和账号密码。
 
-出现 **BlockedRedirect** 时，核对错误提示下方的跳转域名。确认属于公司或 AI 服务商后，点击 **打开登录页**。HTTPS 登录页会在独立窗口打开，并沿用侧栏的浏览器配置。登录完成后点 **完成并重试**。如果还会跳到另一个服务以外的 HTTPS 站点，需要再次核对。HTTP 页面会交给默认浏览器按公司流程处理。
+出现 **BlockedRedirect** 时，核对错误提示下方的跳转域名。确认属于公司或 AI 服务商后，点击 **打开登录页**。HTTPS 登录页会在独立窗口打开，并沿用侧栏的浏览器配置。登录完成后点 **完成并重试**。如果还会跳到另一个服务以外的 HTTPS 站点，需要再次核对。HTTP 页面会在默认浏览器打开。完成网络登录后切回 AnyMargin，侧栏会重新加载一次，也可以点 **已登录，返回侧栏**。若 AI 官网随后提示登录，请在侧栏完成。
 
 代理地址和协议请以公司 IT 提供的信息为准。需要认证时，在 WebView2 的认证提示里输入账号。遇到 HTTP 407、代理地址无法解析、公司证书或站点访问限制时，请联系 IT 确认网络权限和证书。Edge 的 SOCKS5 代理不支持认证。

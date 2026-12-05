@@ -120,7 +120,8 @@ namespace AnyMargin
                 catch (Win32Exception) { ShowStatus("PlacementFailed"); }
             }
             docking = new Docking(hwnd, Dispatcher) { Ratio = settings.Ratio };
-            docking.ForegroundChanged += UpdateCaptureScope;
+            docking.ForegroundChanged += OnWorkspaceForegroundChanged;
+            Activated += (source, args) => OnWorkspaceForegroundChanged();
             docking.BindingChanged += OnBindingChanged;
             docking.PlacementFailed += () => ShowStatus("PlacementFailed");
             docking.HeaderChanged += PresentWorkspaceHeader;
@@ -146,6 +147,15 @@ namespace AnyMargin
         }
 
         private void DisplayChanged(object sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => docking?.Schedule()));
+
+        private void OnWorkspaceForegroundChanged()
+        {
+            if (closing || docking == null) return;
+            UpdateCaptureScope();
+            IntPtr foregroundWindow = Native.GetForegroundWindow();
+            chat.ObserveWorkspaceForeground(foregroundWindow != IntPtr.Zero &&
+                (foregroundWindow == hwnd || foregroundWindow == docking.HeaderHandle || docking.Reader?.IsForeground == true));
+        }
 
         private void BuildUi()
         {
@@ -221,7 +231,8 @@ namespace AnyMargin
             offlineCard.Children.Clear();
             welcome = new ProviderWelcome(strings, dark, raised, foreground, muted,
                 async () => await chat.OpenProvider(), async () => await chat.Reload(),
-                async () => await chat.OpenNetworkLogin(DialogOwner, strings));
+                async () => await chat.OpenNetworkLogin(DialogOwner, strings),
+                async () => await chat.FinishNetworkLogin());
             offlineCard.Children.Add(welcome);
             RefreshChat();
         }
@@ -454,7 +465,7 @@ namespace AnyMargin
             if (welcome == null) return;
             offlineCard.Visibility = chat.State == ChatState.Ready ? Visibility.Collapsed : Visibility.Visible;
             welcome.ShowProvider(chat.Provider, chat.State, chat.NetworkMessage, chat.NetworkDetail, chat.ProxyMode,
-                chat.HasNetworkLogin);
+                chat.HasNetworkLogin, chat.WaitingForExternalLogin);
         }
 
         private string ChooseContextFile(Window owner)

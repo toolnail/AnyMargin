@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5
+
+- Make **Open sign-in page** the primary action when a sign-in redirect is blocked.
+- Keep the workspace open during external browser sign-in and reload the same sidebar once when the user returns.
+- Handle login windows that close while WebView2 is still completing navigation.
+
 ## 0.6.4
 
 - Show the sign-in destination after a blocked redirect and let users review it before opening a separate login window.

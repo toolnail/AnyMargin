@@ -40,6 +40,7 @@ namespace AnyMargin
             Run("proxy endpoints accept explicit ports without accepting browser switches or credentials", ProxyEndpoints);
             Run("company proxy script URLs accept browser-safe HTTP and HTTPS addresses", ProxyScripts);
             Run("blocked sign-in destinations display only a validated origin", NetworkLoginOrigin);
+            Run("external sign-in retries once after the workspace loses and regains focus", ExternalSignInHandoff);
             Run("upgrade preserves the settings directory without merging profiles", UpgradeDirectory);
             Run("upgrade recognizes only the previous startup command", UpgradeStartup);
             Run("malformed settings recovery", SettingsRecovery);
@@ -289,14 +290,14 @@ namespace AnyMargin
 
         private static void WelcomeLayout()
         {
-            int signIns = 0, retries = 0;
+            int signIns = 0, retries = 0, opened = 0, returned = 0;
             var view = new ProviderWelcome(new Strings("en"), false, SystemColors.WindowBrush,
-                SystemColors.WindowTextBrush, SystemColors.GrayTextBrush, () => signIns++, () => retries++);
+                SystemColors.WindowTextBrush, SystemColors.GrayTextBrush, () => signIns++, () => retries++,
+                () => opened++, () => returned++);
             var scroll = (ScrollViewer)view.Children[0];
             var group = (StackPanel)scroll.Content;
             var logo = (Image)group.Children[0];
-            var button = group.Children.OfType<Button>().First();
-            var signIn = group.Children.OfType<Button>().Last();
+            var button = group.Children.OfType<Button>().Single();
             foreach (var provider in ChatProvider.All)
             {
                 view.ShowProvider(provider, ChatState.AwaitingSignIn);
@@ -317,18 +318,23 @@ namespace AnyMargin
                 view.ShowProvider(provider, ChatState.Loading);
                 Check(button.Visibility == Visibility.Collapsed);
                 view.ShowProvider(provider, ChatState.NetworkError, null, "net::ERR_TUNNEL_CONNECTION_FAILED", "WebPacProxy");
-                Check(signIn.Visibility == Visibility.Collapsed);
                 Check(group.Children.OfType<TextBlock>().Any(element => element.Visibility == Visibility.Visible &&
                     element.Text == "Proxy script (PAC) · net::ERR_TUNNEL_CONNECTION_FAILED"));
                 Check(button.Visibility == Visibility.Visible && (string)button.Content == "Retry");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 view.ShowProvider(provider, ChatState.NetworkError, "WebNetworkLoginRedirect",
                     "BlockedRedirect · https://sso.example.com", "WebSystemProxy", true);
-                Check(signIn.Visibility == Visibility.Visible);
+                Check(button.Visibility == Visibility.Visible && (string)button.Content == "Open sign-in page");
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.ShowProvider(provider, ChatState.NetworkError, "WebNetworkLoginRedirect",
+                    "BlockedRedirect · http://portal.example.com", "WebSystemProxy", true, true);
+                Check(button.Visibility == Visibility.Visible && (string)button.Content == "Check sign-in and return");
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 view.ShowProvider(provider, ChatState.AwaitingSignIn);
                 Check(!group.Children.OfType<TextBlock>().Any(element => element.Text.Contains("ERR_TUNNEL")));
             }
-            Check(signIns == ChatProvider.All.Count && retries == ChatProvider.All.Count);
+            Check(signIns == ChatProvider.All.Count && retries == ChatProvider.All.Count &&
+                opened == ChatProvider.All.Count && returned == ChatProvider.All.Count);
         }
 
         private static void NetworkLoginOrigin()
@@ -341,6 +347,21 @@ namespace AnyMargin
                 "https://localhost:8080/", "https://127.0.0.1/", "https://[::1]/", "https:/host.example/",
                 "https://sso.example.com:0/", "https://sso.example.com\\other/" })
                 Check(NetworkLoginTarget.Parse(invalid) == null, invalid);
+        }
+
+        private static void ExternalSignInHandoff()
+        {
+            var handoff = new ExternalLoginHandoff();
+            Check(!handoff.Observe(false) && !handoff.Observe(true));
+            handoff.Begin();
+            Check(handoff.Waiting && !handoff.Observe(true));
+            Check(!handoff.Observe(false) && !handoff.Observe(false));
+            Check(handoff.Observe(true) && !handoff.Observe(true));
+            Check(!handoff.Observe(false) && !handoff.Observe(true));
+            handoff.Clear();
+            Check(!handoff.Waiting && !handoff.Observe(true));
+            handoff.Begin();
+            Check(!handoff.Observe(false) && handoff.Observe(true));
         }
 
         private static void HotkeySyntax()

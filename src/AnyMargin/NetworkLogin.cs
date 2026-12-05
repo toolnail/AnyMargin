@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,6 +10,33 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace AnyMargin
 {
+    internal sealed class ExternalLoginHandoff
+    {
+        private bool leftWorkspace;
+        private bool scheduled;
+        internal bool Waiting { get; private set; }
+
+        internal void Begin()
+        {
+            Waiting = true;
+            leftWorkspace = scheduled = false;
+        }
+
+        internal bool Observe(bool workspaceForeground)
+        {
+            if (!Waiting || scheduled) return false;
+            if (!workspaceForeground) leftWorkspace = true;
+            if (!workspaceForeground || !leftWorkspace) return false;
+            scheduled = true;
+            return true;
+        }
+
+        internal void Clear()
+        {
+            Waiting = leftWorkspace = scheduled = false;
+        }
+    }
+
     internal static class NetworkLoginTarget
     {
         internal static Uri Parse(string value)
@@ -104,13 +132,18 @@ namespace AnyMargin
                 if (!args.IsUserInitiated) return;
                 var target = NetworkLoginTarget.Parse(args.Uri);
                 if (target?.Scheme == Uri.UriSchemeHttps && Allows(target))
-                    Dispatcher.BeginInvoke(new Action(() => { if (!closed) browser.Navigate(target.AbsoluteUri); }));
+                    Dispatcher.BeginInvoke(new Action(() => Navigate(target)));
                 else QueueConfirmation(target);
             };
             browser.SourceChanged += (sender, args) =>
             {
-                var target = NetworkLoginTarget.Parse(browser.Source);
-                if (target != null && Allows(target) && pending == null) destination.Text = NetworkLoginTarget.Origin(target);
+                if (closed) return;
+                try
+                {
+                    var target = NetworkLoginTarget.Parse(browser.Source);
+                    if (target != null && Allows(target) && pending == null) destination.Text = NetworkLoginTarget.Origin(target);
+                }
+                catch (Exception error) when (error is COMException || error is InvalidOperationException) { }
             };
             browser.Navigate(initial.AbsoluteUri);
         }
@@ -132,11 +165,22 @@ namespace AnyMargin
             string origin = NetworkLoginTarget.Origin(target);
             if (MessageBox.Show(this, string.Format(strings["NetworkLoginConfirm"], origin), Title,
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (closed || pending != target) return;
             pending = null;
             allowedOrigin = origin;
             destination.Text = origin;
             proceed.Visibility = Visibility.Collapsed;
-            view.CoreWebView2.Navigate(target.AbsoluteUri);
+            Navigate(target);
+        }
+
+        private void Navigate(Uri target)
+        {
+            if (closed) return;
+            try { view.CoreWebView2.Navigate(target.AbsoluteUri); }
+            catch (Exception error) when (error is COMException || error is InvalidOperationException)
+            {
+                if (!closed) destination.Text = strings["NetworkLoginFailed"];
+            }
         }
     }
 }

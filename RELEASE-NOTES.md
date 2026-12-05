@@ -1,12 +1,12 @@
-# AnyMargin v0.6.4
+# AnyMargin v0.6.5
 
-Review the site address after a blocked sign-in redirect, then open it separately if it is a sign-in site you trust. Selection shortcuts can return to the bound reader from the workspace. The divider now previews its position during a drag and resizes both panes when released.
+Blocked sign-in pages offer **Open sign-in page** as the primary action. After external browser sign-in, return to AnyMargin to reload the existing AI sidebar. The workspace stays open during the handoff.
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.4/AnyMargin-0.6.4-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.5/AnyMargin-0.6.5-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
 
 ## 简体中文
 
-登录跳转被拦时，可核对目标域名，再单独打开可信的登录页。从当前工作台按选区快捷键时，程序可先回到已绑定的阅读器。拖动分隔线时显示预览线，松手后两栏一起调整。
+登录跳转被拦时，页面只显示「打开登录页」入口。完成浏览器里的网络登录后，切回 AnyMargin 即可重新加载原来的 AI 侧栏。切换期间会保留工作台。
 
 从上方下载 ZIP，完整解压后运行 `AnyMargin.exe`。升级前请先保存草稿，并从系统托盘退出旧版。
 
