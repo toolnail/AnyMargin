@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -35,6 +36,7 @@ namespace AnyMargin
         internal string LastInsertionDiagnostic => active.LastInsertionDiagnostic;
         internal string NetworkMessage => active.NetworkMessage;
         internal string NetworkDetail => active.NetworkDetail;
+        internal bool HasNetworkLogin => active.HasNetworkLogin;
         internal string ProxyMode => !string.IsNullOrWhiteSpace(proxyPacUrl) ? "WebPacProxy" :
             !string.IsNullOrWhiteSpace(proxyServer) ? "WebManualProxy" : "WebSystemProxy";
         internal FrameworkElement Surface => surface;
@@ -81,6 +83,7 @@ namespace AnyMargin
 
         internal Task OpenProvider() => active.Navigate(active.Provider.Address);
         internal Task Reload() => active.Reload();
+        internal Task OpenNetworkLogin(Window owner, Strings strings) => active.OpenNetworkLogin(owner, strings);
         internal Task<ChatState> ProbeOfficialLogin() => active.ProbeOfficialLogin();
         internal Task<bool> LoadOfflineComposerFixture() => active.LoadOfflineComposerFixture();
         internal async Task<bool> RunOfflineSmoke()
@@ -155,12 +158,14 @@ namespace AnyMargin
         private bool active;
         private bool testPage;
         private ulong navigationId;
+        private ulong? blockedNavigation;
         private int navigationRevision;
         private bool navigating;
         private readonly WebNavigationError navigationError = new WebNavigationError();
         private TaskCompletionSource<bool> composerCommit;
         private bool darkTheme;
         private Window loginWindow;
+        private Uri networkLoginTarget;
 
         internal ChatProvider Provider { get; }
         internal ChatState State { get; private set; } = ChatState.AwaitingSignIn;
@@ -168,6 +173,7 @@ namespace AnyMargin
         internal string LastInsertionDiagnostic { get; private set; } = "ComposerUnavailable";
         internal string NetworkMessage { get; private set; }
         internal string NetworkDetail { get; private set; }
+        internal bool HasNetworkLogin => State == ChatState.NetworkError && networkLoginTarget != null;
         internal FrameworkElement Surface => view;
         internal event Action Changed;
 
@@ -199,17 +205,22 @@ namespace AnyMargin
             destination = address;
             NetworkMessage = null;
             NetworkDetail = null;
+            networkLoginTarget = null;
+            blockedNavigation = null;
             navigationError.Clear();
             SetState(ChatState.Loading);
             try
             {
                 await EnsureBrowser();
+                if (disposed || revision != navigationRevision) return;
+                await navigationError.SetEnabled(true);
                 if (!disposed && revision == navigationRevision) view.CoreWebView2.Navigate(address);
             }
             catch (Exception error) when (WebViewFailure(error))
             {
                 if (!disposed && revision == navigationRevision)
                 {
+                    _ = navigationError.SetEnabled(false);
                     NetworkDetail = "0x" + error.HResult.ToString("X8");
                     SetState(ChatState.RuntimeError);
                 }
@@ -217,6 +228,50 @@ namespace AnyMargin
         }
 
         internal Task Reload() => Navigate(destination);
+
+        internal async Task OpenNetworkLogin(Window owner, Strings strings)
+        {
+            if (!active || disposed || !HasNetworkLogin || loginWindow != null) return;
+            var target = networkLoginTarget;
+            if (MessageBox.Show(owner, string.Format(strings[target.Scheme == Uri.UriSchemeHttps ?
+                "NetworkLoginConfirm" : "NetworkLoginHttpConfirm"], NetworkLoginTarget.Origin(target)),
+                strings["NetworkLogin"], MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (!active || disposed || networkLoginTarget != target) return;
+
+            if (target.Scheme == Uri.UriSchemeHttp)
+            {
+                try { Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
+                catch (Exception error) when (WebViewFailure(error)) { ShowNetworkLoginFailure(); }
+                return;
+            }
+
+            var popup = new NetworkLoginWindow(owner, Provider, strings, target);
+            loginWindow = popup;
+            popup.Closed += (sender, args) => { if (loginWindow == popup) loginWindow = null; };
+            popup.Finished += async () => { if (active && !disposed) await Reload(); };
+            try
+            {
+                popup.Show();
+                var environment = await ensureEnvironment();
+                if (disposed || !active || loginWindow != popup) return;
+                await popup.Start(target, viewToInitialize => InitializeView(viewToInitialize, environment));
+            }
+            catch (Exception error) when (WebViewFailure(error))
+            {
+                if (loginWindow == popup)
+                {
+                    popup.Close();
+                    ShowNetworkLoginFailure();
+                }
+            }
+        }
+
+        private void ShowNetworkLoginFailure()
+        {
+            NetworkMessage = "NetworkLoginFailed";
+            Changed?.Invoke();
+        }
 
         internal void SetDarkTheme(bool dark)
         {
@@ -451,7 +506,12 @@ namespace AnyMargin
         {
             args.Handled = true;
             if (!active || disposed || loginWindow != null || !args.IsUserInitiated ||
-                !Provider.AllowsNavigation(args.Uri) || !Provider.AllowsNavigation(args.OriginalSourceFrameInfo?.Source)) return;
+                !Provider.AllowsNavigation(args.OriginalSourceFrameInfo?.Source)) return;
+            if (!Provider.AllowsNavigation(args.Uri))
+            {
+                if (NetworkLoginTarget.Parse(args.Uri) != null) ReportBlockedRedirect(args.Uri);
+                return;
+            }
 
             // A host-owned window can limit later redirects too, while preserving OAuth's opener connection.
             using (var deferral = args.GetDeferral())
@@ -471,7 +531,19 @@ namespace AnyMargin
                     if (disposed || !active || loginWindow != popup) return;
                     var browser = popupView.CoreWebView2;
                     ConfigureSettings(browser);
-                    browser.NavigationStarting += (sender, starting) => starting.Cancel = !Provider.AllowsNavigation(starting.Uri);
+                    browser.NavigationStarting += (sender, starting) =>
+                    {
+                        if (Provider.AllowsNavigation(starting.Uri)) return;
+                        starting.Cancel = true;
+                        string target = starting.Uri;
+                        if (starting.IsRedirected)
+                            popup.Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (loginWindow != popup || disposed || !active) return;
+                                popup.Close();
+                                ReportBlockedRedirect(target);
+                            }));
+                    };
                     browser.NewWindowRequested += (sender, requested) => requested.Handled = true;
                     browser.WindowCloseRequested += (sender, closed) => popup.Dispatcher.BeginInvoke(new Action(() =>
                     {
@@ -504,22 +576,33 @@ namespace AnyMargin
                 args.Cancel = true;
                 if (!disposed && args.IsRedirected && args.NavigationId == navigationId)
                 {
-                    navigating = false;
-                    NetworkMessage = "WebBlockedRedirect";
-                    NetworkDetail = "BlockedRedirect";
-                    SetState(ChatState.NetworkError);
+                    blockedNavigation = args.NavigationId;
+                    ReportBlockedRedirect(args.Uri);
                 }
                 return;
             }
             navigationRevision++;
             navigationId = args.NavigationId;
+            blockedNavigation = null;
             navigating = true;
+        }
+
+        private void ReportBlockedRedirect(string value)
+        {
+            navigating = false;
+            networkLoginTarget = NetworkLoginTarget.Parse(value);
+            NetworkMessage = networkLoginTarget == null ? "WebBlockedRedirect" : "WebNetworkLoginRedirect";
+            NetworkDetail = networkLoginTarget == null ? "BlockedRedirect" :
+                "BlockedRedirect · " + NetworkLoginTarget.Origin(networkLoginTarget);
+            SetState(ChatState.NetworkError);
         }
 
         private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs args)
         {
             if (disposed || args.NavigationId != navigationId) return;
             navigating = false;
+            _ = navigationError.SetEnabled(false);
+            if (blockedNavigation == args.NavigationId) return;
             if (args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
             {
                 if (State == ChatState.Loading)

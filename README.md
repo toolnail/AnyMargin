@@ -8,7 +8,7 @@ AnyMargin brings **ChatGPT, Claude, Gemini or DeepSeek** alongside an open docum
 
 ## Download for Windows
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.3/AnyMargin-0.6.3-win-x64-portable.zip)**
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.4/AnyMargin-0.6.4-win-x64-portable.zip)**
 
 Right-click the ZIP and choose **Extract All**, then open `AnyMargin.exe` in the extracted folder. Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 or later, and WebView2.
 
@@ -26,7 +26,7 @@ On a managed network, AnyMargin uses the Windows proxy by default. [Set a proxy 
 2. **Sign in to an AI service.** Choose ChatGPT, Claude, Gemini or DeepSeek in the sidebar and sign in with your existing account.
 3. **Ask about the document.** Select text and press **Alt+C** to add it to the draft. Do the same with another passage to append it, or use **Attach to…** to add the full file with an editable prompt. Use the filename menu to locate the current file or choose another in the same folder. Review the draft before sending.
 
-Drag the divider to resize the two panes, or press **Alt+G** to hide or reopen the sidebar. Use **Alt+T**, **Alt+E** or **Alt+W** to add the selection with a translation, explanation or terminology prompt. [User guide](docs/user-guide.md)
+Drag the divider and release to resize both panes, or press **Alt+G** to hide or reopen the sidebar. Use **Alt+T**, **Alt+E** or **Alt+W** to add the selection with a translation, explanation or terminology prompt. [User guide](docs/user-guide.md)
 
 ## How it compares
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4
+
+- Show the sign-in destination after a blocked redirect and let users review it before opening a separate login window.
+- Restore focus to the bound reader for explicit selection shortcuts used from the workspace, and show when a selection is waiting for a conversation.
+- Move a divider guide during drag and apply both window sizes on release. Keep browser network diagnostics active only around sidebar navigation.
+
 ## 0.6.3
 
 - Open each AI service's main page so users can start sign-in from the same page they use in a browser.

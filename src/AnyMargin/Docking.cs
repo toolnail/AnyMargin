@@ -48,7 +48,8 @@ namespace AnyMargin
         private int? originalCorners;
         private int? readerBorder, panelBorder;
         private int splitPointerOffset;
-        private double ratioBeforeDrag;
+        private double proposedRatio;
+        private int? splitGuideX;
         private Layout previous, dragOrigin;
         private bool readerWasMax, hasOriginalStyle, panelHidden, collapsed, hasLayout;
         private bool readerMoving, workspaceMoving, splitMoving, captureNativeResize, sidebarCollapsed, collapseAfterDrag;
@@ -67,6 +68,7 @@ namespace AnyMargin
         internal event Action PlacementFailed;
         internal event Action<Native.Rect?> HeaderChanged;
         internal event Action SidebarVisibilityChanged;
+        internal event Action<Native.Rect?> SplitPreviewChanged;
 
         internal Docking(IntPtr panel, Dispatcher dispatcher)
         {
@@ -89,6 +91,7 @@ namespace AnyMargin
                 string.Equals(Reader.DocumentPath, reader.DocumentPath, StringComparison.OrdinalIgnoreCase))
                 return;
             bool preserveWorkspace = hasLayout && reader != null;
+            HideSplitGuide();
             RestoreReader();
             Reader = reader;
             readerHandle = reader?.Handle ?? IntPtr.Zero;
@@ -146,9 +149,11 @@ namespace AnyMargin
         {
             if (!hasLayout || collapsed || sidebarCollapsed) return;
             splitPointerOffset = screenX - previous.Panel.Left;
-            ratioBeforeDrag = Ratio;
+            proposedRatio = Ratio;
             splitMoving = true;
             collapseAfterDrag = false;
+            sync.Stop();
+            ShowSplitGuide(previous.Panel.Left);
         }
 
         internal void ResizeTo(int screenX)
@@ -157,15 +162,24 @@ namespace AnyMargin
             int splitX = screenX - splitPointerOffset;
             int snap = (int)Math.Round(24 * Math.Max(96, frameDpi) / 96d);
             collapseAfterDrag = splitX >= workspace.Right - snap;
-            if (!collapseAfterDrag) SetRatioAt(splitX);
-            Schedule();
+            if (collapseAfterDrag)
+            {
+                ShowSplitGuide(workspace.Right - 2);
+                return;
+            }
+            proposedRatio = RatioAt(splitX);
+            int minimumReader = Math.Min(workspace.Width / 2, (int)Math.Round(280 * Math.Max(96, frameDpi) / 96d));
+            int minimumPanel = Math.Min(workspace.Width / 2, (int)Math.Round(310 * Math.Max(96, frameDpi) / 96d));
+            int width = Math.Max(minimumPanel, Math.Min(workspace.Width - minimumReader, (int)Math.Round(workspace.Width * proposedRatio)));
+            ShowSplitGuide(workspace.Right - width);
         }
 
         internal void EndSplitMove(bool canceled = false)
         {
             if (!splitMoving) return;
             splitMoving = false;
-            if (collapseAfterDrag || canceled) Ratio = ratioBeforeDrag;
+            HideSplitGuide();
+            if (!collapseAfterDrag && !canceled) Ratio = proposedRatio;
             if (collapseAfterDrag && !canceled) SetSidebarCollapsed(true);
             collapseAfterDrag = false;
             Schedule();
@@ -179,10 +193,21 @@ namespace AnyMargin
             Schedule();
         }
 
-        private void SetRatioAt(int splitX)
+        private double RatioAt(int splitX) => workspace.Width > 0
+            ? Math.Min(.65, Math.Max(.20, (workspace.Right - splitX) / (double)workspace.Width)) : Ratio;
+
+        private void ShowSplitGuide(int x)
         {
-            if (workspace.Width > 0)
-                Ratio = Math.Min(.65, Math.Max(.20, (workspace.Right - splitX) / (double)workspace.Width));
+            if (splitGuideX == x) return;
+            splitGuideX = x;
+            SplitPreviewChanged?.Invoke(new Native.Rect(x, previous.Panel.Top, 2, previous.Panel.Height));
+        }
+
+        private void HideSplitGuide()
+        {
+            if (!splitGuideX.HasValue) return;
+            splitGuideX = null;
+            SplitPreviewChanged?.Invoke(null);
         }
 
         internal void BeginWorkspaceMove()
@@ -270,7 +295,7 @@ namespace AnyMargin
 
         private void Synchronize()
         {
-            if (workspaceMoving) return;
+            if (workspaceMoving || splitMoving) return;
             if (Reader != null && !Reader.IsCurrent)
             {
                 BindReader(null);
@@ -378,7 +403,7 @@ namespace AnyMargin
                 return;
             }
             if (widthChanged && !sidebarCollapsed && (!captureNativeResize || visible.Right != previous.Reader.Right))
-                SetRatioAt(visible.Right);
+                Ratio = RatioAt(visible.Right);
             if (heightChanged)
                 workspace = new Native.Rect(workspace.Left, visible.Top - previous.Header.Height, workspace.Width,
                     Math.Max((int)(570 * scale), visible.Height + previous.Header.Height));
@@ -445,6 +470,7 @@ namespace AnyMargin
         public void Dispose()
         {
             sync.Stop();
+            HideSplitGuide();
             foreach (var hook in hooks) Native.UnhookWinEvent(hook);
             if (panelLocationHook != IntPtr.Zero) Native.UnhookWinEvent(panelLocationHook);
             ObserveReaderLocation(0);

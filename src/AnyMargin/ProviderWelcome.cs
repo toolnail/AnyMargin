@@ -17,11 +17,12 @@ namespace AnyMargin
         private readonly TextBlock detail = new TextBlock { TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), FontSize = 12 };
         private readonly Button action;
+        private readonly Button networkLogin;
         private ChatProvider provider;
         private ChatState state;
 
         internal ProviderWelcome(Strings strings, bool dark, Brush background, Brush foreground, Brush muted,
-            Action signIn, Action retry)
+            Action signIn, Action retry, Action openNetworkLogin = null)
         {
             this.strings = strings;
             this.dark = dark;
@@ -36,11 +37,17 @@ namespace AnyMargin
                 if (state == ChatState.AwaitingSignIn) signIn();
                 else if (state == ChatState.NetworkError || state == ChatState.RuntimeError) retry();
             };
+            networkLogin = ActionButton(foreground, background);
+            networkLogin.Content = strings["NetworkLogin"];
+            networkLogin.Margin = new Thickness(0, 6, 0, 0);
+            networkLogin.Visibility = Visibility.Collapsed;
+            networkLogin.Click += (sender, args) => openNetworkLogin?.Invoke();
             group.Children.Add(logo);
             group.Children.Add(name);
             group.Children.Add(message);
             group.Children.Add(detail);
             group.Children.Add(action);
+            group.Children.Add(networkLogin);
             Children.Add(new ScrollViewer
             {
                 Content = group, VerticalAlignment = VerticalAlignment.Center, Focusable = false,
@@ -51,7 +58,7 @@ namespace AnyMargin
         }
 
         internal void ShowProvider(ChatProvider selected, ChatState current, string networkMessage = null,
-            string networkDetail = null, string proxyMode = "WebSystemProxy")
+            string networkDetail = null, string proxyMode = "WebSystemProxy", bool canOpenNetworkLogin = false)
         {
             provider = selected;
             state = current;
@@ -61,6 +68,7 @@ namespace AnyMargin
             bool error = current == ChatState.NetworkError || current == ChatState.RuntimeError;
             action.Content = strings[signIn ? "SignIn" : "Retry"];
             action.Visibility = signIn || error ? Visibility.Visible : Visibility.Collapsed;
+            networkLogin.Visibility = error && canOpenNetworkLogin ? Visibility.Visible : Visibility.Collapsed;
             message.Visibility = signIn ? Visibility.Collapsed : Visibility.Visible;
             message.Text = signIn ? "" : strings[current == ChatState.NetworkError ? (networkMessage ?? "WebNetwork") :
                 current == ChatState.RuntimeError ? "WebRuntime" : "WebLoading"];

@@ -39,6 +39,7 @@ namespace AnyMargin
             Run("settings round trip and previous config defaults", SettingsRoundTrip);
             Run("proxy endpoints accept explicit ports without accepting browser switches or credentials", ProxyEndpoints);
             Run("company proxy script URLs accept browser-safe HTTP and HTTPS addresses", ProxyScripts);
+            Run("blocked sign-in destinations display only a validated origin", NetworkLoginOrigin);
             Run("upgrade preserves the settings directory without merging profiles", UpgradeDirectory);
             Run("upgrade recognizes only the previous startup command", UpgradeStartup);
             Run("malformed settings recovery", SettingsRecovery);
@@ -294,7 +295,8 @@ namespace AnyMargin
             var scroll = (ScrollViewer)view.Children[0];
             var group = (StackPanel)scroll.Content;
             var logo = (Image)group.Children[0];
-            var button = (Button)group.Children.OfType<Button>().Single();
+            var button = group.Children.OfType<Button>().First();
+            var signIn = group.Children.OfType<Button>().Last();
             foreach (var provider in ChatProvider.All)
             {
                 view.ShowProvider(provider, ChatState.AwaitingSignIn);
@@ -315,14 +317,30 @@ namespace AnyMargin
                 view.ShowProvider(provider, ChatState.Loading);
                 Check(button.Visibility == Visibility.Collapsed);
                 view.ShowProvider(provider, ChatState.NetworkError, null, "net::ERR_TUNNEL_CONNECTION_FAILED", "WebPacProxy");
+                Check(signIn.Visibility == Visibility.Collapsed);
                 Check(group.Children.OfType<TextBlock>().Any(element => element.Visibility == Visibility.Visible &&
                     element.Text == "Proxy script (PAC) · net::ERR_TUNNEL_CONNECTION_FAILED"));
                 Check(button.Visibility == Visibility.Visible && (string)button.Content == "Retry");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                view.ShowProvider(provider, ChatState.NetworkError, "WebNetworkLoginRedirect",
+                    "BlockedRedirect · https://sso.example.com", "WebSystemProxy", true);
+                Check(signIn.Visibility == Visibility.Visible);
                 view.ShowProvider(provider, ChatState.AwaitingSignIn);
                 Check(!group.Children.OfType<TextBlock>().Any(element => element.Text.Contains("ERR_TUNNEL")));
             }
             Check(signIns == ChatProvider.All.Count && retries == ChatProvider.All.Count);
+        }
+
+        private static void NetworkLoginOrigin()
+        {
+            var target = NetworkLoginTarget.Parse("https://sso.example.com:8443/entry?ticket=synthetic#secret");
+            Check(NetworkLoginTarget.Origin(target) == "https://sso.example.com:8443");
+            Check(NetworkLoginTarget.Origin(NetworkLoginTarget.Parse("http://portal.example.com/auth")) == "http://portal.example.com");
+            Check(NetworkLoginTarget.Parse("https://id.example.com:443/callback") != null);
+            foreach (var invalid in new[] { "file:///test", "javascript:alert(0)", "https://test@sso.example.com/",
+                "https://localhost:8080/", "https://127.0.0.1/", "https://[::1]/", "https:/host.example/",
+                "https://sso.example.com:0/", "https://sso.example.com\\other/" })
+                Check(NetworkLoginTarget.Parse(invalid) == null, invalid);
         }
 
         private static void HotkeySyntax()
@@ -588,7 +606,9 @@ namespace AnyMargin
         {
             string directory = Path.Combine(Path.GetTempPath(), "AnyMarginCapture-" + Guid.NewGuid());
             var store = new SettingsStore(directory);
-            if (clipboardOnly) store.Save(new Settings { Provider = ChatProvider.Gemini.Id });
+            var configuration = new Settings { Provider = clipboardOnly ? ChatProvider.Gemini.Id : ChatProvider.ChatGPT.Id };
+            configuration.Hotkeys["Capture"] = "Ctrl+Alt+Shift+F23";
+            store.Save(configuration);
             var workspace = new MainWindow(store);
             try
             {
@@ -628,7 +648,16 @@ namespace AnyMargin
                 }
                 var original = clipboardOnly ? ClipboardFingerprint() : null;
                 uint originalSequence = clipboardOnly ? ClipboardTransfer.GetClipboardSequenceNumber() : 0;
-                await workspace.HandleHotkey("Capture");
+                if (!clipboardOnly)
+                    await Until(() => Native.GetForegroundWindow() == right || workspace.Activate() &&
+                        Native.GetForegroundWindow() == right, "workspace focus before shortcut returns to the bound reader");
+                int shortcutId = Array.IndexOf(Settings.Actions, "Capture") + 1;
+                Check(PostMessage(right, 0x0312, new IntPtr(shortcutId), IntPtr.Zero),
+                    "deliver the registered shortcut through its Windows message handler");
+                await Until(() => workspace.CaptureDiagnostic == "InsertedIntoChat" ||
+                    workspace.CaptureDiagnostic == "InsertedClipboardNotRestored" ||
+                    workspace.CaptureDiagnostic == "ClipboardProtected" || workspace.CaptureDiagnostic == "ClipboardBusy",
+                    "shortcut finished through the reader and draft");
                 if (clipboardOnly && (workspace.CaptureDiagnostic == "ClipboardProtected" || workspace.CaptureDiagnostic == "ClipboardBusy"))
                 {
                     Check(ClipboardTransfer.GetClipboardSequenceNumber() == originalSequence && await workspace.OfflineComposerHasDraft(""),
@@ -653,7 +682,7 @@ namespace AnyMargin
                     }
                     Pass("the capture action sends Ctrl+C and inserts clipboard-only text into the offline Gemini draft");
                 }
-                else Pass("the capture action reads real cross-process selection into the background WebView draft");
+                else Pass("the registered shortcut returns from the workspace to the reader and inserts the cross-process selection");
             }
             finally
             {
@@ -975,9 +1004,18 @@ namespace AnyMargin
             Check(Native.GetVisibleBounds(reader, out var left));
             Check(Native.GetVisibleBounds(sidebar, out var right));
             int wider = left.Right + 45;
+            Native.Rect? guide = null;
+            Action<Native.Rect?> onGuide = bounds => guide = bounds;
+            docking.SplitPreviewChanged += onGuide;
             docking.BeginSplitMove(left.Right);
             docking.ResizeTo(wider);
+            await Task.Delay(85);
+            Check(guide?.Left == wider && Native.GetVisibleBounds(reader, out var dragging) && dragging.Equals(left) &&
+                Native.GetVisibleBounds(sidebar, out var draggingPanel) && draggingPanel.Equals(right),
+                "cross-process windows stay put while the divider guide follows the pointer");
             docking.EndSplitMove();
+            Check(guide == null);
+            docking.SplitPreviewChanged -= onGuide;
             await Until(() => SideBySide(reader, sidebar) && Native.GetVisibleBounds(reader, out var resized) &&
                 Native.GetVisibleBounds(sidebar, out var panel) && resized.Left == left.Left &&
                 resized.Right == wider && panel.Right == right.Right, "split grows reader without changing total width");

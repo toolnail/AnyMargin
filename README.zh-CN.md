@@ -10,7 +10,7 @@ AnyMargin 可以把 **ChatGPT、Claude、Gemini 或 DeepSeek** 放在已打开�
 
 ## 下载 Windows 版
 
-**[下载 AnyMargin 便携版（ZIP）](https://github.com/toolnail/AnyMargin/releases/download/v0.6.3/AnyMargin-0.6.3-win-x64-portable.zip)**
+**[下载 AnyMargin 便携版（ZIP）](https://github.com/toolnail/AnyMargin/releases/download/v0.6.4/AnyMargin-0.6.4-win-x64-portable.zip)**
 
 右键点击 ZIP，选择 **全部解压缩**，然后在解压后的文件夹里双击 `AnyMargin.exe`。支持 Windows 10 22H2 或 Windows 11（x64），需要 .NET Framework 4.8 或更新版本及 WebView2。
 
@@ -28,7 +28,7 @@ AnyMargin 可以把 **ChatGPT、Claude、Gemini 或 DeepSeek** 放在已打开�
 2. **登录 AI。** 在侧栏选择 ChatGPT、Claude、Gemini 或 DeepSeek，用现有账号登录。
 3. **对照原文提问。** 选中文字后按 **Alt+C** 加入草稿，换一段再按即可追加。需要整份文档时，点 **附加到…**，可一并加入可编辑的背景提示词。可从文件名菜单定位原文件或选择同一目录里的其他文件。核对草稿后再发送。
 
-拖动分隔线可以调整两栏宽度，按 **Alt+G** 可收起或恢复侧栏。用 **Alt+T**、**Alt+E** 或 **Alt+W**，可将选段连同翻译、解释或术语提示词加入草稿。 [使用指南](docs/user-guide.md)
+拖动分隔线并松手，两栏会调整到预览的位置。按 **Alt+G** 可收起或恢复侧栏。用 **Alt+T**、**Alt+E** 或 **Alt+W**，可将选段连同翻译、解释或术语提示词加入草稿。 [使用指南](docs/user-guide.md)
 
 ## 和已有工具有什么区别
 

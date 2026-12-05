@@ -44,6 +44,7 @@ namespace AnyMargin
         private Grid offlineCard;
         private Thumb splitter;
         private Window workspaceHeader;
+        private Window splitGuide;
         private bool workspaceDrag;
         private bool writing;
         private string diagnostic = "Ready";
@@ -123,6 +124,7 @@ namespace AnyMargin
             docking.BindingChanged += OnBindingChanged;
             docking.PlacementFailed += () => ShowStatus("PlacementFailed");
             docking.HeaderChanged += PresentWorkspaceHeader;
+            docking.SplitPreviewChanged += PresentSplitGuide;
             docking.SidebarVisibilityChanged += RefreshSidebarButton;
             selection = new Selection(Dispatcher);
             selection.Changed += () => QueueRead(false);
@@ -218,7 +220,8 @@ namespace AnyMargin
 
             offlineCard.Children.Clear();
             welcome = new ProviderWelcome(strings, dark, raised, foreground, muted,
-                async () => await chat.OpenProvider(), async () => await chat.Reload());
+                async () => await chat.OpenProvider(), async () => await chat.Reload(),
+                async () => await chat.OpenNetworkLogin(DialogOwner, strings));
             offlineCard.Children.Add(welcome);
             RefreshChat();
         }
@@ -233,7 +236,12 @@ namespace AnyMargin
             splitter = new Thumb { Width = 6, Cursor = Cursors.SizeWE, Visibility = Visibility.Collapsed };
             splitter.DragStarted += (sender, args) => docking?.BeginSplitMove(SplitterPointer());
             splitter.DragDelta += (sender, args) => docking?.ResizeTo(SplitterPointer());
-            splitter.DragCompleted += (sender, args) => { docking?.EndSplitMove(args.Canceled); SchedulePositionSave(); };
+            splitter.DragCompleted += (sender, args) =>
+            {
+                if (!args.Canceled) docking?.ResizeTo(SplitterPointer());
+                docking?.EndSplitMove(args.Canceled);
+                SchedulePositionSave();
+            };
             DockPanel.SetDock(splitter, Dock.Left);
             dockSurface.Children.Add(splitter);
 
@@ -398,6 +406,37 @@ namespace AnyMargin
 
         internal Window WorkspaceHeader => workspaceHeader;
 
+        private void PresentSplitGuide(Native.Rect? bounds)
+        {
+            if (!bounds.HasValue || closing)
+            {
+                if (splitGuide?.IsVisible == true) splitGuide.Hide();
+                return;
+            }
+            if (splitGuide == null)
+            {
+                splitGuide = new Window
+                {
+                    Owner = this, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+                    AllowsTransparency = true, ShowActivated = false, ShowInTaskbar = false,
+                    IsHitTestVisible = false, WindowStartupLocation = WindowStartupLocation.Manual
+                };
+            }
+            if (!splitGuide.IsVisible)
+            {
+                splitGuide.Background = accent;
+                splitGuide.Opacity = 0;
+            }
+            var handle = new WindowInteropHelper(splitGuide).EnsureHandle();
+            Native.Place(handle, bounds.Value);
+            if (!splitGuide.IsVisible)
+            {
+                splitGuide.Show();
+                Native.Place(handle, bounds.Value);
+                splitGuide.Opacity = 1;
+            }
+        }
+
         private void DragWorkspace(Window window)
         {
             if (Mouse.LeftButton != MouseButtonState.Pressed) return;
@@ -414,7 +453,8 @@ namespace AnyMargin
             RefreshPendingInsertion();
             if (welcome == null) return;
             offlineCard.Visibility = chat.State == ChatState.Ready ? Visibility.Collapsed : Visibility.Visible;
-            welcome.ShowProvider(chat.Provider, chat.State, chat.NetworkMessage, chat.NetworkDetail, chat.ProxyMode);
+            welcome.ShowProvider(chat.Provider, chat.State, chat.NetworkMessage, chat.NetworkDetail, chat.ProxyMode,
+                chat.HasNetworkLogin);
         }
 
         private string ChooseContextFile(Window owner)
@@ -565,21 +605,44 @@ namespace AnyMargin
 
         private async Task CaptureAndInsert(string prompt = null)
         {
-            if (inserting || writing || attaching || closing) return;
-            if (docking.Reader?.IsForeground != true)
+            if (closing) return;
+            IntPtr foregroundWindow = Native.GetForegroundWindow();
+            bool inWorkspace = foregroundWindow != IntPtr.Zero &&
+                (foregroundWindow == hwnd || foregroundWindow == docking.HeaderHandle);
+            var reader = docking.Reader;
+            if (inserting || writing || attaching)
             {
-                if (Native.GetForegroundWindow() == hwnd || Native.GetForegroundWindow() == docking.HeaderHandle)
-                    ShowStatus("ReaderFocus");
+                if (reader?.IsForeground == true || inWorkspace)
+                    ShowStatus("ShortcutBusy");
                 return;
             }
-            // A fast shortcut can precede the queued foreground event.
-            // Synchronize first so that event cannot invalidate an in-flight read of this reader.
-            UpdateCaptureScope();
+            if (reader == null || !reader.IsCurrent)
+            {
+                if (inWorkspace) ShowStatus("ReaderFocus");
+                return;
+            }
+            if (!reader.IsForeground && !inWorkspace) return;
             inserting = true;
-            var provider = chat.Provider;
-            int destination = providerVersion;
             try
             {
+                // Insertion moves focus to the sidebar. A second explicit shortcut
+                // can return to the same bound reader before reading its selection.
+                if (!reader.IsForeground)
+                {
+                    Native.SetForegroundWindow(reader.Handle);
+                    for (int attempt = 0; attempt < 6 && !reader.IsForeground && !closing; attempt++)
+                        await Task.Delay(25);
+                    if (closing) return;
+                    if (!reader.IsForeground || !ReferenceEquals(reader, docking.Reader))
+                    {
+                        ShowStatus("ReaderFocus");
+                        return;
+                    }
+                }
+                // A fast shortcut can precede the queued foreground event.
+                UpdateCaptureScope();
+                var provider = chat.Provider;
+                int destination = providerVersion;
                 var target = chat.CurrentTarget();
                 bool ready = target();
                 ShowStatus("ReadingSelection");
@@ -681,7 +744,6 @@ namespace AnyMargin
                 { ShowSelectionPreview(null); ClearPendingInsertion(); ShowStatus("Ready"); }
                 return;
             }
-            if (docking.Reader?.IsForeground != true) return;
             string prompt = settings.Prompts.TryGetValue(action, out string custom) && !string.IsNullOrWhiteSpace(custom)
                 ? custom : strings["Prompt" + action];
             await CaptureAndInsert(prompt);
@@ -1019,6 +1081,7 @@ namespace AnyMargin
             gesture?.Dispose();
             selection?.Dispose();
             docking?.Dispose();
+            splitGuide?.Close();
             workspaceHeader?.Close();
             chat.Dispose();
             tray?.Dispose();

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -15,6 +16,9 @@ namespace AnyMargin
     {
         private static readonly Regex ErrorCode = new Regex(@"\Anet::ERR_[A-Z0-9_]{1,80}\z", RegexOptions.CultureInvariant);
         private string requestId;
+        private CoreWebView2 browser;
+        private Task transition = Task.CompletedTask;
+        private bool requested;
         internal string Code { get; private set; }
 
         internal void Clear() { requestId = null; Code = null; }
@@ -43,7 +47,26 @@ namespace AnyMargin
                 Code = failure.ErrorText;
                 onError(Code);
             };
-            await browser.CallDevToolsProtocolMethodAsync("Network.enable", "{\"maxPostDataSize\":0}");
+            this.browser = browser;
+        }
+
+        internal Task SetEnabled(bool enabled)
+        {
+            if (browser == null || requested == enabled) return transition;
+            requested = enabled;
+            transition = ChangeSubscription(transition, enabled);
+            return transition;
+        }
+
+        private async Task ChangeSubscription(Task previous, bool enabled)
+        {
+            await previous;
+            try
+            {
+                await browser.CallDevToolsProtocolMethodAsync(enabled ? "Network.enable" : "Network.disable",
+                    enabled ? "{\"maxPostDataSize\":0}" : "{}");
+            }
+            catch (Exception error) when (error is COMException || error is InvalidOperationException) { }
         }
 
         private static T Read<T>(string payload) where T : class
