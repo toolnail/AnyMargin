@@ -10,9 +10,11 @@ AnyMargin 可以把 **ChatGPT、Claude、Gemini 或 DeepSeek** 放在已打开�
 
 ## 下载 Windows 版
 
-**[下载 AnyMargin 便携版（ZIP）](https://github.com/toolnail/AnyMargin/releases/download/v0.6.1/AnyMargin-0.6.1-win-x64-portable.zip)**
+**[下载 AnyMargin 便携版（ZIP）](https://github.com/toolnail/AnyMargin/releases/download/v0.6.2/AnyMargin-0.6.2-win-x64-portable.zip)**
 
 右键点击 ZIP，选择 **全部解压缩**，然后在解压后的文件夹里双击 `AnyMargin.exe`。支持 Windows 10 22H2 或 Windows 11（x64），需要 .NET Framework 4.8 或更新版本及 WebView2。
+
+在公司网络中，AnyMargin 默认使用 Windows 系统代理。[配置 AI 侧栏代理](docs/troubleshooting.md#公司网络与代理)。
 
 ## 操作演示
 

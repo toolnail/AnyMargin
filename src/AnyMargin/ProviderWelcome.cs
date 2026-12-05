@@ -46,7 +46,7 @@ namespace AnyMargin
             SizeChanged += (sender, args) => Fit();
         }
 
-        internal void ShowProvider(ChatProvider selected, ChatState current)
+        internal void ShowProvider(ChatProvider selected, ChatState current, string networkMessage = null)
         {
             provider = selected;
             state = current;
@@ -57,7 +57,7 @@ namespace AnyMargin
             action.Content = strings[signIn ? "SignIn" : "Retry"];
             action.Visibility = signIn || error ? Visibility.Visible : Visibility.Collapsed;
             message.Visibility = signIn ? Visibility.Collapsed : Visibility.Visible;
-            message.Text = signIn ? "" : strings[current == ChatState.NetworkError ? "WebNetwork" :
+            message.Text = signIn ? "" : strings[current == ChatState.NetworkError ? (networkMessage ?? "WebNetwork") :
                 current == ChatState.RuntimeError ? "WebRuntime" : "WebLoading"];
             Fit();
         }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- Allow a manual HTTP, HTTPS or SOCKS5 proxy for the AI sidebar, with Windows proxy settings as the default.
+- Clarify proxy authentication and certificate errors without changing browser security settings.
+
 ## 0.6.1
 
 - Fix Windows version detection when opening the MSI from File Explorer.

@@ -21,6 +21,7 @@ namespace AnyMargin
         private readonly Dictionary<ChatProvider, ChatSession> sessions = new Dictionary<ChatProvider, ChatSession>();
         private readonly Grid surface = new Grid();
         private readonly string profile;
+        private readonly string proxyServer;
         private Task<CoreWebView2Environment> environment;
         private ChatSession active;
         private int providerRevision;
@@ -31,12 +32,14 @@ namespace AnyMargin
         internal ChatState State => active.State;
         internal string Origin => active.Origin;
         internal string LastInsertionDiagnostic => active.LastInsertionDiagnostic;
+        internal string NetworkMessage => active.NetworkMessage;
         internal FrameworkElement Surface => surface;
         internal event Action Changed;
 
-        internal ChatHost(string profileDirectory)
+        internal ChatHost(string profileDirectory, string proxyServer = null)
         {
             profile = profileDirectory;
+            this.proxyServer = proxyServer;
             SelectProvider(ChatProvider.Default);
         }
 
@@ -61,7 +64,7 @@ namespace AnyMargin
         private Task<CoreWebView2Environment> EnsureEnvironment()
         {
             if (environment == null || environment.IsFaulted || environment.IsCanceled)
-                environment = CoreWebView2Environment.CreateAsync(null, profile);
+                environment = CoreWebView2Environment.CreateAsync(null, profile, BrowserProxy.CreateOptions(proxyServer));
             return environment;
         }
 
@@ -157,6 +160,7 @@ namespace AnyMargin
         internal ChatState State { get; private set; } = ChatState.AwaitingSignIn;
         internal string Origin { get; private set; }
         internal string LastInsertionDiagnostic { get; private set; } = "ComposerUnavailable";
+        internal string NetworkMessage { get; private set; }
         internal FrameworkElement Surface => view;
         internal event Action Changed;
 
@@ -186,6 +190,7 @@ namespace AnyMargin
             navigationRevision++;
             int revision = navigationRevision;
             destination = address;
+            NetworkMessage = null;
             SetState(ChatState.Loading);
             try
             {
@@ -489,6 +494,23 @@ namespace AnyMargin
             {
                 if (State == ChatState.Loading) SetState(ChatState.NetworkError);
                 return;
+            }
+            if (!args.IsSuccess)
+            {
+                NetworkMessage = null;
+                switch (args.WebErrorStatus)
+                {
+                    case CoreWebView2WebErrorStatus.ValidProxyAuthenticationRequired:
+                        NetworkMessage = "WebProxyAuthentication";
+                        break;
+                    case CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect:
+                    case CoreWebView2WebErrorStatus.CertificateExpired:
+                    case CoreWebView2WebErrorStatus.CertificateIsInvalid:
+                    case CoreWebView2WebErrorStatus.CertificateRevoked:
+                        NetworkMessage = "WebCertificate";
+                        break;
+                }
+                if (args.HttpStatusCode == 407) NetworkMessage = "WebProxyAuthentication";
             }
             SetState(args.IsSuccess ? ChatState.Ready : ChatState.NetworkError);
         }

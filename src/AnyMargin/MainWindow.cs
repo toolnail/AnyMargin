@@ -63,8 +63,8 @@ namespace AnyMargin
         {
             this.store = store;
             this.startupReader = startupReader;
-            chat = new ChatHost(store.WebProfile);
             settings = store.Load(out bool recovered);
+            chat = new ChatHost(store.WebProfile, settings.ProxyServer);
             chat.SelectProvider(ChatProvider.Find(settings.Provider));
             strings = new Strings(settings.Language);
             if (recovered) diagnostic = "ConfigRecovered";
@@ -414,7 +414,7 @@ namespace AnyMargin
             RefreshPendingInsertion();
             if (welcome == null) return;
             offlineCard.Visibility = chat.State == ChatState.Ready ? Visibility.Collapsed : Visibility.Visible;
-            welcome.ShowProvider(chat.Provider, chat.State);
+            welcome.ShowProvider(chat.Provider, chat.State, chat.NetworkMessage);
         }
 
         private string ChooseContextFile(Window owner)
@@ -754,6 +754,11 @@ namespace AnyMargin
             DockPanel.SetDock(foot, Dock.Bottom); layout.Children.Add(foot);
             var body = new StackPanel();
             layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var proxy = Field(body, "ProxyServer", settings.ProxyServer ?? "");
+            proxy.MaxLength = 280;
+            var proxyHelp = Label(strings["ProxyHelp"], muted);
+            proxyHelp.Margin = new Thickness(0, 3, 0, 8);
+            body.Children.Add(proxyHelp);
             var autoSelect = Check(body, "AutoSelect", settings.AutoSelect);
             var clipboard = Check(body, "AutoClipboard", settings.ClipboardOnDrag);
             var backgroundPrompt = PromptField(body);
@@ -775,6 +780,8 @@ namespace AnyMargin
                     !int.TryParse(delay.Text, out int ms) || ms < 80 || ms > 1000 ||
                     !int.TryParse(distance.Text, out int px) || px < 5 || px > 80)
                 { errorMessage.Text = strings["InvalidNumbers"]; return; }
+                if (!BrowserProxy.TryNormalize(proxy.Text, out string proxyServer))
+                { errorMessage.Text = strings["ProxyInvalid"]; proxy.Focus(); return; }
                 var used = new HashSet<uint>();
                 foreach (var input in hotkeyInputs.Values)
                 {
@@ -784,6 +791,8 @@ namespace AnyMargin
                 }
                 settings.AutoSelect = autoSelect.IsChecked == true;
                 settings.ClipboardOnDrag = clipboard.IsChecked == true;
+                bool proxyChanged = !string.Equals(settings.ProxyServer, proxyServer, StringComparison.Ordinal);
+                settings.ProxyServer = proxyServer;
                 SavePrompt(backgroundPrompt.Text);
                 settings.Tray = keepTray.IsChecked == true;
                 settings.Debounce = ms;
@@ -797,7 +806,7 @@ namespace AnyMargin
                 strings = new Strings(settings.Language);
                 docking.Ratio = settings.Ratio;
                 docking.Schedule();
-                ShowStatus("Saved");
+                ShowStatus(proxyChanged ? "ProxySaved" : "Saved");
                 BuildUi();
                 BuildTray();
                 ConfigureHotkeys();

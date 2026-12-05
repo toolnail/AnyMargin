@@ -37,6 +37,7 @@ namespace AnyMargin
             Run("local Markdown, Word and slide text are read in document order", DocumentContextText);
             Run("current file and local siblings stay scoped to the folder", NearbyDocuments);
             Run("settings round trip and previous config defaults", SettingsRoundTrip);
+            Run("proxy endpoints accept explicit ports without accepting browser switches or credentials", ProxyEndpoints);
             Run("upgrade preserves the settings directory without merging profiles", UpgradeDirectory);
             Run("upgrade recognizes only the previous startup command", UpgradeStartup);
             Run("malformed settings recovery", SettingsRecovery);
@@ -160,19 +161,39 @@ namespace AnyMargin
 
         private static void SettingsRoundTrip() => WithConfig((directory, store) =>
         {
-            var settings = new Settings { Ratio = .41, AutoSelect = false, Provider = "claude", DocumentPrompt = "" };
+            var settings = new Settings { Ratio = .41, AutoSelect = false, Provider = "claude", DocumentPrompt = "",
+                ProxyServer = "http://proxy.example.com:8080" };
             settings.Hotkeys["Capture"] = "";
             settings.Prompts["Explain"] = "Custom synthetic prompt";
             store.Save(settings);
             var saved = store.Load(out bool recovered);
             Check(!recovered && saved.Ratio == .41 && !saved.AutoSelect && saved.Provider == "claude" &&
-                saved.Hotkeys["Capture"] == "" && saved.Prompts.Count == 1 && saved.DocumentPrompt == "");
+                saved.Hotkeys["Capture"] == "" && saved.Prompts.Count == 1 && saved.DocumentPrompt == "" &&
+                saved.ProxyServer == "http://proxy.example.com:8080");
             store.Save(saved);
             Check(File.Exists(Path.Combine(directory, "settings.json.bak")));
             File.WriteAllText(Path.Combine(directory, "settings.json"), "{\"Ratio\":0.33}");
             saved = store.Load(out recovered);
-            Check(!recovered && saved.Ratio == .33 && saved.DocumentPrompt == null && saved.AutoSelect && saved.Provider == "chatgpt" && saved.Hotkeys["Capture"] == "Alt+C");
+            Check(!recovered && saved.Ratio == .33 && saved.DocumentPrompt == null && saved.ProxyServer == null &&
+                saved.AutoSelect && saved.Provider == "chatgpt" && saved.Hotkeys["Capture"] == "Alt+C");
         });
+
+        private static void ProxyEndpoints()
+        {
+            Check(BrowserProxy.TryNormalize(" ", out var system) && system == null, "blank uses Windows settings");
+            Check(BrowserProxy.TryNormalize(" http://proxy.example.com:8080 ", out var company) &&
+                company == "http://proxy.example.com:8080", "HTTP :8080");
+            Check(BrowserProxy.TryNormalize("127.0.0.1:7890", out var local) && local == "http://127.0.0.1:7890", "bare address");
+            Check(BrowserProxy.TryNormalize("HTTPS://proxy.example.com:1/", out var tls) && tls == "https://proxy.example.com:1",
+                "HTTPS port 1");
+            Check(BrowserProxy.TryNormalize("socks5://[::1]:65535", out var socks) && socks == "socks5://[::1]:65535",
+                "SOCKS5 IPv6 port 65535: " + socks);
+            foreach (string invalid in new[] { "proxy.example.com", "host:0", "host:65536", "host:-1", "host:80/a",
+                "file://host:80", "http://user:password@host:80", "host:80?x", "host:80#x",
+                "host:80;direct://", "host:80 --no-proxy-server", "http://host%0a:80", "http://host:80\\bad",
+                "socks5://[not-ipv6]:1080" })
+                Check(!BrowserProxy.TryNormalize(invalid, out _), invalid);
+        }
 
         private static void UpgradeDirectory() => WithConfig((directory, unused) =>
         {

@@ -1,13 +1,13 @@
-# AnyMargin v0.6.1
+# AnyMargin v0.6.2
 
-Fixes an installer error that could incorrectly report an unsupported version of Windows when opening the MSI. Setup now confirms when installation is complete.
+The AI sidebar uses the Windows proxy by default. Enter an HTTP, HTTPS or SOCKS5 proxy in **Settings → AI sidebar proxy** to use a specific host and port, then exit and restart AnyMargin. Proxy authentication and certificate errors now show more specific guidance.
 
-**[Download AnyMargin for Windows](https://github.com/toolnail/AnyMargin/releases/download/v0.6.1/AnyMargin-Setup.msi)**. Open the MSI, click **Finish**, then open **AnyMargin** from the Windows Start menu.
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.2/AnyMargin-0.6.2-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
 
 ## 简体中文
 
-修复双击 MSI 时把符合要求的 Windows 误判为不支持的问题。新版安装完成后会显示提示。
+AI 侧栏默认使用 Windows 系统代理。可在 **设置 → AI 侧栏代理** 填写公司或本机提供的 HTTP、HTTPS 或 SOCKS5 地址及端口，退出并重新打开后生效。新版也会区分代理认证与证书错误。
 
-直接下载上方的安装包并双击，完成后点 **Finish**，然后从 Windows 开始菜单打开 **AnyMargin**。使用旧版时，请先保存草稿并从系统托盘退出。
+从上方下载 ZIP，完整解压后运行 `AnyMargin.exe`。升级前请先保存草稿，并从系统托盘退出旧版。
 
-Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 or later, and WebView2. Windows builds are unsigned. Portable and source ZIP files, the demo and SHA-256 checksums are also included under **Assets**.
+Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 or later, and WebView2. Windows builds are unsigned. The MSI installer, source ZIP, demo and SHA-256 checksums are also included under **Assets**.

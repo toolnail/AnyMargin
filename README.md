@@ -8,9 +8,11 @@ AnyMargin brings **ChatGPT, Claude, Gemini or DeepSeek** alongside an open docum
 
 ## Download for Windows
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.1/AnyMargin-0.6.1-win-x64-portable.zip)**
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.2/AnyMargin-0.6.2-win-x64-portable.zip)**
 
 Right-click the ZIP and choose **Extract All**, then open `AnyMargin.exe` in the extracted folder. Requires Windows 10 22H2 or Windows 11 (x64), .NET Framework 4.8 or later, and WebView2.
+
+On a managed network, AnyMargin uses the Windows proxy by default. [Set a proxy for the AI sidebar](docs/troubleshooting.md#proxy-settings).
 
 ## See it in action
 
