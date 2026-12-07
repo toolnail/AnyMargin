@@ -4,7 +4,7 @@
 
 **Sign in.** Choose ChatGPT, DeepSeek, Claude or Gemini in the sidebar. Click **Sign in** below the provider’s logo to open its official website in the same pane. Each provider has its own embedded browser profile.
 
-**Arrange the workspace.** Drag the shared title bar to move both panes and use its close button to exit the workspace. Native reader window buttons return when the reader is released. Drag the middle divider to trade space between the panes. Release it at the right edge to hide the sidebar. Use the title-bar sidebar icon or Alt+G to reopen at its previous width. The web session remains open.
+**Arrange the workspace.** Drag the shared title bar to move both panes and use its close button to exit the workspace. The reader keeps its own title bar and tabs below the shared bar. Use those tabs to switch documents within the reader. Drag the middle divider to trade space between the panes. Release it at the right edge to hide the sidebar. Use the title-bar sidebar icon or Alt+G to reopen at its previous width. The web session remains open.
 
 **Choose a theme.** The sidebar and workspace chrome default to matching the reader toolbar. Mixed or obscured toolbars fall back to the Windows theme. The Settings screen offers fixed Light and Dark choices. The website follows the WebView2 theme when ChatGPT appearance is set to System. Each reader continues to control its own theme.
 

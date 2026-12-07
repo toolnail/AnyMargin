@@ -107,7 +107,7 @@ namespace AnyMargin
             {
                 contextFileReader = reader;
                 contextFileTitle = title;
-                contextFile = title == null ? null : reader.DocumentPath ?? DocumentFile.PathFromTitle(title);
+                contextFile = title == null ? null : reader.DocumentPathForTitle(title) ?? DocumentFile.PathFromTitle(title);
                 selectedFile = null;
                 ShowSelectionPreview(null);
             }

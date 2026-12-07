@@ -13,7 +13,7 @@
 
 The startup picker completes before the main window is created. It can open a document with the registered Windows application, launch a desktop reader, or activate Drawboard through the Windows application activation API. The launcher watches for a matching top-level window and reuses it when appropriate.
 
-The workspace lays out the native reader and right pane beneath a common title bar. Layout uses one workspace rectangle and one common seam. DWM frame bounds compensate for invisible Win32 resize margins. On supported Windows versions, the workspace hides the reader's system border while docked and restores its previous setting on release. When the Drawboard host exposes its own separate caption strip, the workspace clips that strip while attached and restores the prior window region on release. Each reader keeps its document rendering and tools. Switching the left pane retains the right pane and its browser session.
+The workspace lays out the native reader and right pane beneath a common title bar. Layout uses one workspace rectangle and one common seam. DWM frame bounds compensate for invisible Win32 resize margins. On supported Windows versions, the workspace hides the reader's system border while docked and restores its previous setting on release. The reader keeps its native title bar, tabs, menus, and document tools. The shared title bar occupies a separate row above the panes. Switching the left pane retains the right pane and its browser session.
 
 When a pane or the shared title bar becomes the foreground window, the other workspace surfaces move with it within the normal window band. Unrelated foreground events leave the workspace in its existing order and preserve the reader's own window preferences.
 

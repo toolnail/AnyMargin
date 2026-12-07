@@ -71,16 +71,23 @@ namespace AnyMargin
         internal uint ProcessId { get; }
         internal string Title { get; }
         internal IReaderAdapter Adapter { get; }
-        private readonly DocumentFile document;
-        internal string DocumentPath => document?.Path;
-        internal string Source => document?.Name ?? DocumentFile.NameFromTitle(Native.Title(Handle));
+        private DocumentFile document;
+        internal string DocumentPath => DocumentPathForTitle(Native.Title(Handle));
+
+        internal string DocumentPathForTitle(string title)
+        {
+            if (document == null || document.IsSameTitle(Title, title)) return document?.Path;
+            // A later tab may reuse the original filename. Forget the path once we see a different document.
+            if (!Adapter.RequireUnchangedTitle) document = null;
+            return null;
+        }
 
         internal ReaderWindow(IntPtr hwnd, uint process, string title, IReaderAdapter adapter, DocumentFile document = null)
         { Handle = hwnd; ProcessId = process; Title = title; Adapter = adapter; this.document = document; }
 
         internal bool IsCurrent => Native.IsWindow(Handle) && Native.ProcessId(Handle) == ProcessId &&
-            (document != null ? document.IsSameTitle(Title, Native.Title(Handle)) :
-                !Adapter.RequireUnchangedTitle || Native.Title(Handle) == Title);
+            (!Adapter.RequireUnchangedTitle || (document != null ? document.IsSameTitle(Title, Native.Title(Handle)) :
+                Native.Title(Handle) == Title));
         internal bool IsForeground => Native.GetForegroundWindow() == Handle && IsCurrent;
         internal bool OwnsClipboardWindow(IntPtr window)
         {

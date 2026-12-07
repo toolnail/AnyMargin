@@ -23,6 +23,7 @@ namespace AnyMargin
         private const string Sample = "Multipath propagation introduces ambiguity";
         private const string ClipboardSample = "Clipboard-only PDF fixture: reflection path α → β";
         private const int SelectFixtureText = 0x8048;
+        private const int SelectFixtureTab = 0x8049;
         private static int passed;
         private static int failed;
 
@@ -49,7 +50,6 @@ namespace AnyMargin
             Run("welcome layout scales and keeps sign-in and retry usable", WelcomeLayout);
             Run("shortcut syntax and validation", HotkeySyntax);
             Run("docking at 100% and 150% on a negative-coordinate monitor", Geometry);
-            Run("only the measured host caption is replaced by the shared title bar", HostedCaptionGeometry);
             Run("reader theme sampling ignores strong accent colors and ambiguous chrome", ReaderThemeDetection);
             Run("clipboard draft rejects empty messages", () => Check(!ClipboardTransfer.CopyDraft(IntPtr.Zero, " ")));
             Run("ownerless clipboard data requires a fresh, scoped explicit copy", OwnerlessClipboardScope);
@@ -398,7 +398,7 @@ namespace AnyMargin
             Check(tiled.Panel.Width == 576 && tiled.Reader.Left == -1920);
             Check(tiled.Panel.Right == work.Right && tiled.Panel.Bottom == work.Bottom);
             Check(tiled.Reader.Right == tiled.Panel.Left && tiled.Reader.Top == tiled.Panel.Top);
-            Check(tiled.Header.Bottom == tiled.Reader.Top && tiled.Header.Width == work.Width);
+            Check(tiled.Header.Height == 63 && tiled.Header.Bottom == tiled.Reader.Top && tiled.Header.Width == work.Width);
             var partial = Layout.Calculate(work, new Native.Rect(-300, 500, 300, 300), .30, 1, false);
             Check(partial.Panel.Right <= work.Right && partial.Panel.Bottom <= work.Bottom);
         }
@@ -436,36 +436,6 @@ namespace AnyMargin
             Check(ReaderTheme.ChromeVote(0x00e00000) == 0 && ReaderTheme.ChromeVote(uint.MaxValue) == 0);
             Check(ReaderTheme.Decide(17, 6) == true && ReaderTheme.Decide(6, 17) == false);
             Check(ReaderTheme.Decide(10, 10) == null && ReaderTheme.Decide(6, 1) == null);
-        }
-
-        private static void HostedCaptionGeometry()
-        {
-            var visible = new Native.Rect(12, 20, 900, 740);
-            var decoration = new Native.Rect(12, 20, 900, 56);
-            var body = Native.ExcludeHostedCaption(visible, decoration, 96);
-            Check(body.Top == decoration.Bottom && body.Left == visible.Left && body.Right == visible.Right &&
-                body.Bottom == visible.Bottom);
-            Check(Native.ExcludeHostedCaption(visible, new Native.Rect(12, 130, 900, 35), 96).Equals(visible));
-            var hostedFrame = new Native.Rect(8, 1, 1304, 1021);
-            var controls = new Native.Rect(1124, 1, 188, 32);
-            Check(Native.IsHostedCaptionControls(hostedFrame, controls, hostedFrame, 96), "Drawboard hosted button strip");
-            Check(!Native.IsHostedCaptionControls(hostedFrame, new Native.Rect(8, 1, 1304, 32), hostedFrame, 96));
-            Check(!Native.IsHostedCaptionControls(hostedFrame, controls, new Native.Rect(8, 33, 1304, 989), 96));
-            Check(Native.IsHostedCaptionControls(hostedFrame, new Native.Rect(1100, 1, 212, 48), hostedFrame, 144));
-            var inside = Native.HostedContent(visible, visible, visible, 1, 96);
-            Check(inside.Equals(new Native.Rect(13, 21, 898, 738)), "all four native edges are excluded");
-            Check(Native.HostedContent(visible, visible, inside, 0, 96).Equals(inside), "measured Store inset");
-            Check(Native.HostedContent(visible, body, visible, 2, 192).Top == body.Top, "no double caption trim");
-            Check(Native.HostedContent(visible, visible, decoration, 99, 96).Equals(visible), "ignore unrelated chrome");
-            var insets = new Native.FrameInsets(new Native.Rect(5, 20, 914, 747), inside);
-            var target = new Native.Rect(-1600, 42, 1160, 980);
-            var outer = insets.Outer(target);
-            Check(insets.Visible(outer).Equals(target) && insets.Region(outer).Equals(new Native.Rect(8, 1, 1160, 980)),
-                "resizing compensates for clipped edges in physical pixels");
-            var monitor = new Native.Rect(0, 0, 1920, 1040);
-            var layout = Layout.Calculate(monitor, monitor, .30, 1, true, hostedCaptionHeight: 56);
-            Check(layout.Header.Height == 56 && layout.Header.Bottom == layout.Reader.Top &&
-                layout.Reader.Right == layout.Panel.Left);
         }
 
         private static void ClipboardFormats()
@@ -563,7 +533,7 @@ namespace AnyMargin
                     {
                         docking.BindReader(bound);
                         await Until(() => SideBySide(external, handle), "first dock");
-                        Check(!ReaderCloseVisible(external), "reader close button is concealed when docked");
+                        Check(ReaderCloseVisible(external), "the reader keeps its native title bar when docked");
                         Pass("real cross-process dock");
                         await VerifySplit(docking, external, handle);
                         await VerifyDragCollapse(docking, external, handle);
@@ -614,14 +584,14 @@ namespace AnyMargin
                         TestHotkeyRegistration(handle);
                         docking.Toggle();
                         await Until(() => !Native.IsWindowVisible(handle), "collapse");
-                        Check(ReaderCloseVisible(external), "native close restored when the workspace is hidden");
+                        Check(ReaderCloseVisible(external), "reader title bar remains visible while the workspace is hidden");
                         docking.Toggle();
                         await Until(() => Native.IsWindowVisible(handle) && SideBySide(external, handle), "expand");
-                        Check(!ReaderCloseVisible(external), "reader close concealed again after docking");
+                        Check(ReaderCloseVisible(external), "reader title bar remains visible after redocking");
                         Pass("collapse and re-expand");
                     }
-                    Check(ReaderCloseVisible(external), "native close restored when detached");
-                    Pass("reader native close is hidden inside the workspace and restored outside it");
+                    Check(ReaderCloseVisible(external), "reader title bar remains visible when detached");
+                    Pass("the reader keeps its native title bar through docking, hiding and detaching");
                     if (composer)
                     {
                         await VerifyCaptureInsertion(bound);
@@ -787,7 +757,6 @@ namespace AnyMargin
                 launched = Process.GetProcessById((int)reader.ProcessId);
                 bool originalTopmost = Native.IsTopmost(reader.Handle);
                 var originalBorder = Native.ReadBorder(reader.Handle);
-                VerifyCaptionClip(reader.Handle);
                 var picker = new ReaderPicker(new Strings("en"));
                 picker.ContentRendered += (sender, args) => picker.Close();
                 Check(picker.ShowDialog() != true && picker.SelectedReader == null);
@@ -839,27 +808,6 @@ namespace AnyMargin
                 catch (IOException) when (attempt < attempts) { await Task.Delay(250); }
             }
         }
-
-        private static void VerifyCaptionClip(IntPtr reader)
-        {
-            Check(Native.GetWindowRect(reader, out var frame));
-            int original = GetWindowRgnBox(reader, out var initialRegion);
-            using (var clip = new HostedCaptionClip(reader))
-            {
-                Check(clip.Apply(new Native.Rect(0, 42, frame.Width, frame.Height - 42)), "native reader caption clipping");
-                Check(GetWindowRgnBox(reader, out var clipped) != 0 && clipped.Top >= 42,
-                    "the window region excludes the caption");
-                var inner = new Native.Rect(8, 1, frame.Width - 16, frame.Height - 9);
-                Check(clip.Apply(inner) && GetWindowRgnBox(reader, out clipped) != 0 && clipped.Equals(inner),
-                    "the reader outline is clipped on every edge");
-            }
-            Check(GetWindowRgnBox(reader, out var restored) == original && (original == 0 || restored.Equals(initialRegion)),
-                "the reader's original window region is restored");
-            Pass("host caption clip and restoration across processes");
-        }
-
-        [DllImport("user32")]
-        private static extern int GetWindowRgnBox(IntPtr hwnd, out Native.Rect bounds);
 
         private static async Task VerifyNormalWindowOrdering(MainWindow workspace, IntPtr reader, IntPtr sidebar)
         {
@@ -956,6 +904,7 @@ namespace AnyMargin
                 await Until(() => header.IsVisible && SideBySide(reader.Handle, sideHwnd), "workspace caption follows restore");
                 Pass("production shared title bar spans both panes and follows reader state");
                 await VerifySidebarButton(header, reader.Handle, sideHwnd);
+                await VerifyDocumentTabSwitch(sidebar, header, sideHwnd, reader, directory);
                 await VerifyReaderSwitch(sidebar, header, sideHwnd);
             }
             finally
@@ -963,6 +912,30 @@ namespace AnyMargin
                 sidebar.Close();
                 if (Directory.Exists(directory)) Directory.Delete(directory, true);
             }
+        }
+
+        private static async Task VerifyDocumentTabSwitch(MainWindow workspace, Window header, IntPtr sidebar,
+            ReaderWindow window, string directory)
+        {
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, window.Title);
+            File.WriteAllText(path, "Synthetic document");
+            var document = DocumentFile.FromSelection(path);
+            Check(document != null);
+            var reader = new ReaderWindow(window.Handle, window.ProcessId, window.Title, ReaderAdapters.Launched, document);
+            var scoped = new ReaderWindow(window.Handle, window.ProcessId, window.Title, ReaderAdapters.Generic, document);
+            workspace.BindReader(reader);
+            Check(scoped.IsCurrent && reader.DocumentPath == path, "the document opened by AnyMargin has its confirmed path");
+            Check(PostMessage(window.Handle, SelectFixtureTab, new IntPtr(1), IntPtr.Zero));
+            await Until(() => Native.Title(window.Handle) == "Other.pdf" && header.IsVisible &&
+                SideBySide(window.Handle, sidebar) && reader.IsCurrent, "the second document tab stays docked");
+            Check(!scoped.IsCurrent, "manually scoped windows still require the same document");
+            Check(reader.DocumentPath == null, "the old attachment is not reused");
+            Check(PostMessage(window.Handle, SelectFixtureTab, IntPtr.Zero, IntPtr.Zero));
+            await Until(() => Native.Title(window.Handle) == window.Title && SideBySide(window.Handle, sidebar),
+                "the first document tab can be restored");
+            Check(reader.DocumentPath == null, "returning to a matching title does not restore the old path");
+            Pass("switching tabs in an opened native reader keeps the same sidebar and clears the old document path");
         }
 
         private static async Task VerifyNativeSplitGuide(MainWindow workspace, IntPtr reader, IntPtr sidebar)
@@ -1110,7 +1083,7 @@ namespace AnyMargin
             await Until(() => docking.SidebarCollapsed && !Native.IsWindowVisible(sidebar) &&
                 Native.GetVisibleBounds(reader, out var full) && full.Right == original.Right,
                 "dragging to the far right gives the reader all of the space");
-            Check(!ReaderCloseVisible(reader), "the shared title bar still owns close while the right pane is collapsed");
+            Check(ReaderCloseVisible(reader), "collapsing the sidebar preserves the native reader title bar");
             docking.SetSidebarCollapsed(false);
             await Until(() => Native.IsWindowVisible(sidebar) && SideBySide(reader, sidebar) &&
                 Native.GetVisibleBounds(sidebar, out var restored) && restored.Equals(original), "drag collapse restores the pre-drag width");
@@ -1155,6 +1128,11 @@ namespace AnyMargin
                 var source = HwndSource.FromHwnd(new WindowInteropHelper(fixture).Handle);
                 source.AddHook((IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled) =>
                 {
+                    if (message == SelectFixtureTab)
+                    {
+                        fixture.Title = wParam == IntPtr.Zero ? "AnyMargin synthetic reader.pdf" : "Other.pdf";
+                        handled = true;
+                    }
                     if (message == SelectFixtureText)
                     {
                         bool newMode = wParam != IntPtr.Zero;

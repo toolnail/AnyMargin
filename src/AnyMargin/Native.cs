@@ -8,10 +8,6 @@ namespace AnyMargin
 {
     internal static class Native
     {
-        private const int WindowStyle = -16;
-        private const int CaptionStyle = 0x00C00000;
-        private const int SystemMenuStyle = 0x00080000;
-        private const uint RefreshFrame = 0x4237;
         private const int BorderColor = 34; // DWMWA_BORDER_COLOR, Windows 11
         internal const int NoBorder = unchecked((int)0xfffffffe);
 
@@ -31,14 +27,12 @@ namespace AnyMargin
         internal struct FrameInsets
         {
             private readonly int left, top, right, bottom;
-            internal int Top => top;
             internal FrameInsets(Rect outer, Rect visible)
             { left = visible.Left - outer.Left; top = visible.Top - outer.Top; right = outer.Right - visible.Right; bottom = outer.Bottom - visible.Bottom; }
             internal Rect Visible(Rect outer) => new Rect(outer.Left + left, outer.Top + top,
                 outer.Width - left - right, outer.Height - top - bottom);
             internal Rect Outer(Rect visible) => new Rect(visible.Left - left, visible.Top - top,
                 visible.Width + left + right, visible.Height + top + bottom);
-            internal Rect Region(Rect outer) => Visible(new Rect(0, 0, outer.Width, outer.Height));
         }
         [StructLayout(LayoutKind.Sequential)]
         private struct MonitorInfo { public int Size; public Rect Bounds, Work; public uint Flags; }
@@ -75,7 +69,6 @@ namespace AnyMargin
         [DllImport("user32")] internal static extern bool GetWindowRect(IntPtr hwnd, out Rect bounds);
         [DllImport("user32", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
         [DllImport("user32", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
-        [DllImport("user32", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
         [DllImport("user32")] internal static extern bool ShowWindowAsync(IntPtr hwnd, int command);
         [DllImport("user32")] internal static extern bool GetCursorPos(out Point point);
         [DllImport("user32")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
@@ -152,7 +145,7 @@ namespace AnyMargin
             return GetWindowRect(hwnd, out bounds);
         }
 
-        internal static FrameInsets MeasureFrame(IntPtr hwnd, HostedCaptionClip hostedCaption = null)
+        internal static FrameInsets MeasureFrame(IntPtr hwnd)
         {
             // Both APIs use physical pixels in this per-monitor-aware process.
             if (!GetWindowRect(hwnd, out var outer) || !GetVisibleBounds(hwnd, out var visible)) return default;
@@ -160,95 +153,10 @@ namespace AnyMargin
             if (Math.Abs(visible.Left - outer.Left) > limit || Math.Abs(visible.Top - outer.Top) > limit ||
                 Math.Abs(outer.Right - visible.Right) > limit || Math.Abs(outer.Bottom - visible.Bottom) > limit)
                 return default;
-            if (hostedCaption != null)
-            {
-                int dpi = Math.Max(96, (int)GetDpiForWindow(hwnd));
-                var core = FindHostedCoreWindow(hwnd);
-                Rect coreBounds = default;
-                bool hasCore = core != IntPtr.Zero && IsWindowVisible(core) && GetWindowRect(core, out coreBounds);
-                var body = visible;
-                for (var child = GetWindow(hwnd, 5); child != IntPtr.Zero; child = GetWindow(child, 2))
-                {
-                    if (ClassName(child) != "ApplicationFrameTitleBarWindow" || !IsWindowVisible(child) ||
-                        !GetWindowRect(child, out var caption)) continue;
-                    if (hasCore && IsHostedCaptionControls(visible, caption, coreBounds, dpi))
-                    {
-                        hostedCaption.HideControls(child);
-                        continue;
-                    }
-                    body = ExcludeHostedCaption(visible, caption, dpi);
-                    if (!visible.Equals(body)) break;
-                }
-                // DWM can draw a light one-pixel ring even when the Store host hides its
-                // caption. Measure the ring in physical pixels and give that space back
-                // to the document, so clipping it cannot expose the desktop at the seam.
-                bool separateCaption = !body.Equals(visible);
-                // DWMWA_VISIBLE_FRAME_BORDER_THICKNESS
-                if (GetDwmValue(hwnd, 37, out int thickness, sizeof(int)) != 0) thickness = 0;
-                body = HostedContent(visible, body, hasCore ? coreBounds : visible, thickness, dpi);
-                if (!body.Equals(visible) && hostedCaption.Apply(new FrameInsets(outer, body).Region(outer)))
-                {
-                    hostedCaption.ClipsCaption = separateCaption;
-                    visible = body;
-                }
-            }
             return new FrameInsets(outer, visible);
         }
 
-        internal static Rect HostedContent(Rect frame, Rect body, Rect core, int thickness, int dpi)
-        {
-            // Older hosts expose the outline only as a narrow inset around CoreWindow.
-            // Ignore wider offsets, which can be app toolbars or a transient resize.
-            int limit = Math.Max(2, dpi / 48);
-            int ring = thickness > 0 && thickness <= limit ? thickness : 0;
-            int Trim(int inset) => inset > ring && inset <= limit ? inset : ring;
-            body.Left = frame.Left + Trim(core.Left - frame.Left);
-            body.Top = Math.Max(body.Top, frame.Top + Trim(core.Top - frame.Top));
-            body.Right = frame.Right - Trim(frame.Right - core.Right);
-            body.Bottom = frame.Bottom - Trim(frame.Bottom - core.Bottom);
-            return body.Width > 0 && body.Height > 0 ? body : frame;
-        }
-
-        internal static Rect ExcludeHostedCaption(Rect frame, Rect caption, int dpi)
-        {
-            if (caption.Width < frame.Width / 2 || caption.Height <= 0 || caption.Height > dpi ||
-                Math.Abs(caption.Top - frame.Top) > dpi / 12 ||
-                caption.Bottom <= frame.Top || caption.Bottom >= frame.Bottom - dpi) return frame;
-            frame.Top = caption.Bottom;
-            return frame;
-        }
-
-        internal static bool IsHostedCaptionControls(Rect frame, Rect caption, Rect core, int dpi)
-        {
-            int tolerance = Math.Max(2, dpi / 12);
-            return caption.Width >= dpi / 2 && caption.Width <= dpi * 5 / 2 && caption.Width < frame.Width * 3 / 4 &&
-                caption.Height > 0 && caption.Height <= dpi * 3 / 4 &&
-                Math.Abs(caption.Top - frame.Top) <= tolerance && Math.Abs(caption.Right - frame.Right) <= tolerance &&
-                caption.Left >= core.Left && caption.Right <= core.Right && caption.Top >= core.Top && caption.Bottom <= core.Bottom;
-        }
-
         internal static bool IsTopmost(IntPtr hwnd) => (GetWindowLong(hwnd, -20) & 8) != 0;
-
-        internal static bool HideCaptionControls(IntPtr hwnd)
-        {
-            int style = GetWindowLong(hwnd, WindowStyle);
-            const int controls = CaptionStyle | SystemMenuStyle;
-            return (style & controls) == controls && ChangeWindowStyle(hwnd, style & ~SystemMenuStyle);
-        }
-
-        internal static void RestoreCaptionControls(IntPtr hwnd)
-        {
-            int style = GetWindowLong(hwnd, WindowStyle);
-            if (style != 0 && (style & SystemMenuStyle) == 0) ChangeWindowStyle(hwnd, style | SystemMenuStyle);
-        }
-
-        private static bool ChangeWindowStyle(IntPtr hwnd, int style)
-        {
-            if (SetWindowLong(hwnd, WindowStyle, style) == 0) return false;
-            // Invalidate the non-client frame while preserving activation, z-order and bounds.
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, RefreshFrame);
-            return true;
-        }
 
         internal static void OrderBehind(IntPtr hwnd, IntPtr foreground)
         {

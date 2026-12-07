@@ -9,7 +9,7 @@ namespace AnyMargin
         internal Native.Rect Header, Reader, Panel;
 
         internal static Layout Calculate(Native.Rect work, Native.Rect workspace, double ratio, double dpiScale,
-            bool fitWorkArea, int hostedCaptionHeight = 0, bool sidebarCollapsed = false)
+            bool fitWorkArea, bool sidebarCollapsed = false)
         {
             int minReader = Math.Min(work.Width / 2, (int)Math.Round(280 * dpiScale));
             int minSide = Math.Min(work.Width / 2, (int)Math.Round(310 * dpiScale));
@@ -19,7 +19,7 @@ namespace AnyMargin
             int y = fitWorkArea ? work.Top : Math.Max(work.Top, Math.Min(workspace.Top, work.Bottom - height));
             int side = sidebarCollapsed ? 0 : Math.Min(width - minReader, Math.Max(minSide, (int)Math.Round(width * ratio)));
             int split = x + width - side;
-            int header = Math.Max((int)Math.Round(42 * dpiScale), hostedCaptionHeight);
+            int header = (int)Math.Round(42 * dpiScale);
             return new Layout
             {
                 Header = new Native.Rect(x, y, width, header),
@@ -54,8 +54,6 @@ namespace AnyMargin
         private Layout previous, dragOrigin;
         private bool readerWasMax, hasOriginalStyle, panelHidden, collapsed, hasLayout;
         private bool readerMoving, workspaceMoving, splitMoving, captureNativeResize, sidebarCollapsed, collapseAfterDrag;
-        private bool coverHostedCaption, captionControlsHidden;
-        private HostedCaptionClip hostedCaption;
 
         internal ReaderWindow Reader { get; private set; }
         internal IntPtr HeaderHandle { get; set; }
@@ -102,14 +100,11 @@ namespace AnyMargin
             hasLayout = readerMoving = workspaceMoving = splitMoving = captureNativeResize = false;
             observedReader = requestedReader = default;
             frameDpi = panelDpi = 0;
-            coverHostedCaption = false;
             if (reader != null)
             {
                 Native.GetWindowRect(reader.Handle, out originalReader);
                 readerWasMax = Native.IsZoomed(reader.Handle);
                 originalCorners = Native.SquareCorners(reader.Handle);
-                coverHostedCaption = Reader.Adapter.Name == "Drawboard PDF" &&
-                    Native.ClassName(reader.Handle) == "ApplicationFrameWindow";
                 hasOriginalStyle = true;
                 collapsed = false;
                 if (!preserveWorkspace)
@@ -270,17 +265,7 @@ namespace AnyMargin
                 }
                 return;
             }
-            if (hwnd != readerHandle)
-            {
-                if (coverHostedCaption && hostedCaption?.ClipsCaption != true && kind == LocationChanged &&
-                    Native.GetAncestor(hwnd, 2) == readerHandle && Native.ClassName(hwnd) == "ApplicationFrameTitleBarWindow" &&
-                    Native.IsWindowVisible(hwnd))
-                {
-                    frameDpi = 0;
-                    Schedule();
-                }
-                return;
-            }
+            if (hwnd != readerHandle) return;
             if (kind == 0x800C) BindingChanged?.Invoke(); // The reader switched documents or renamed a tab.
             if (kind == 10) readerMoving = captureNativeResize = true;
             if (kind == 11) { readerMoving = false; captureNativeResize = true; }
@@ -319,20 +304,12 @@ namespace AnyMargin
                 HidePanel();
                 if (collapsed || Reader == null)
                 {
-                    ReleaseCaption();
-                    RestoreReaderControls();
                     RestoreBorders();
                     if (collapsed && hasLayout)
                     {
                         RestorePosition();
                         hasLayout = false;
                     }
-                }
-                else if (hostedCaption?.IsApplied == true)
-                {
-                    // A minimized window is still bound. Avoid changing its buttons while Windows restores it.
-                    hostedCaption.ReleaseClip();
-                    frameDpi = 0;
                 }
                 return;
             }
@@ -342,7 +319,6 @@ namespace AnyMargin
             {
                 if (Native.IsZoomed(readerHandle))
                 {
-                    ReleaseCaption();
                     workspace = Native.WorkArea(readerHandle);
                     frameDpi = 0;
                     hasLayout = false;
@@ -356,11 +332,7 @@ namespace AnyMargin
                 uint dpi = Native.GetDpiForWindow(readerHandle);
                 if (frameDpi != dpi || !wasLaidOut)
                 {
-                    if (coverHostedCaption && hostedCaption == null) hostedCaption = new HostedCaptionClip(readerHandle);
-                    hostedCaption?.ReleaseClip();
-                    readerFrame = Native.MeasureFrame(readerHandle, hostedCaption);
-                    if (hostedCaption?.HasHiddenControls != true && Native.HideCaptionControls(readerHandle))
-                        captionControlsHidden = true;
+                    readerFrame = Native.MeasureFrame(readerHandle);
                     if (!readerBorder.HasValue) readerBorder = Native.SuppressBorder(readerHandle);
                     if (!panelBorder.HasValue) panelBorder = Native.SuppressBorder(panel, true);
                     frameDpi = dpi;
@@ -375,7 +347,6 @@ namespace AnyMargin
                 if (!readerMoving) captureNativeResize = false;
 
                 var layout = Layout.Calculate(Native.WorkArea(workspace), workspace, Ratio, scale, false,
-                    hostedCaptionHeight: hostedCaption?.ClipsCaption == true ? readerFrame.Top : 0,
                     sidebarCollapsed: sidebarCollapsed);
                 workspace = new Native.Rect(layout.Header.Left, layout.Header.Top, layout.Header.Width, layout.Reader.Bottom - layout.Header.Top);
                 var side = layout.Panel;
@@ -393,8 +364,6 @@ namespace AnyMargin
                     requestedReader = readerFrame.Outer(layout.Reader);
                     if (!Native.Place(readerHandle, requestedReader)) PlacementFailed?.Invoke();
                 }
-                if (hostedCaption?.IsApplied == true)
-                    hostedCaption.Apply(readerFrame.Region(raw));
                 previous = layout;
                 hasLayout = true;
                 HeaderChanged?.Invoke(layout.Header);
@@ -447,8 +416,6 @@ namespace AnyMargin
 
         private void RestoreReader()
         {
-            ReleaseCaption();
-            RestoreReaderControls();
             RestoreBorders();
             if (!hasOriginalStyle || !ReaderAlive) return;
             if (hasLayout) RestorePosition();
@@ -461,22 +428,6 @@ namespace AnyMargin
             if (ReaderAlive) Native.RestoreBorder(readerHandle, readerBorder);
             Native.RestoreBorder(panel, panelBorder);
             readerBorder = panelBorder = null;
-        }
-
-        private void RestoreReaderControls()
-        {
-            if (!captionControlsHidden) return;
-            if (ReaderAlive) Native.RestoreCaptionControls(readerHandle);
-            captionControlsHidden = false;
-            frameDpi = 0;
-        }
-
-        private void ReleaseCaption()
-        {
-            if (hostedCaption == null) return;
-            hostedCaption.Dispose();
-            hostedCaption = null;
-            frameDpi = 0;
         }
 
         public void Dispose()

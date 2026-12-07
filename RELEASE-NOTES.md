@@ -1,12 +1,12 @@
-# AnyMargin v0.6.7
+# AnyMargin v0.6.8
 
-The sidebar now shows an AI site once its page is ready, even if images and other resources are still loading. If the browser or site is still unresponsive after 25 seconds, AnyMargin offers a retry.
+The reader keeps its original title bar, document tabs, and menus below the AnyMargin title bar. You can switch files inside a supported reader and keep the same AI sidebar open.
 
-**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.7/AnyMargin-0.6.7-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
+**[Download AnyMargin Portable (.zip)](https://github.com/toolnail/AnyMargin/releases/download/v0.6.8/AnyMargin-0.6.8-win-x64-portable.zip)**. Extract the entire ZIP and run `AnyMargin.exe`.
 
 ## 简体中文
 
-AI 官网页面就绪后会先显示，图片等资源可以继续加载。如果内嵌浏览器或官网 25 秒内仍无响应，AnyMargin 会提示重试。
+阅读器和编辑器原有的标题栏、文档标签和菜单会完整显示在 AnyMargin 标题栏下方。在受支持的应用里切换文档时，右侧 AI 侧栏会继续保持打开。
 
 从上方下载 ZIP，完整解压后运行 `AnyMargin.exe`。升级前请先保存草稿，并从系统托盘退出旧版。
 

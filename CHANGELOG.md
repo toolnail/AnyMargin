@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.8
+
+- Keep the reader's title bar, document tabs, and menus visible beneath the AnyMargin title bar.
+- Keep supported native readers docked when switching tabs, and clear the previous document path when the active file changes.
+
 ## 0.6.7
 
 - Show AI pages when their HTML is ready so slow page resources do not keep the sidebar on its loading screen.
