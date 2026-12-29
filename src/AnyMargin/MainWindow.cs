@@ -45,6 +45,8 @@ namespace AnyMargin
         private Thumb splitter;
         private Window workspaceHeader;
         private HwndSource splitGuide;
+        private readonly List<Window> resizeEdges = new List<Window>();
+        private Button workspaceSizeButton, standaloneSizeButton;
         private bool splitGuideVisible;
         private bool workspaceDrag;
         private bool writing;
@@ -140,6 +142,7 @@ namespace AnyMargin
             SystemEvents.DisplaySettingsChanged += DisplayChanged;
             StateChanged += (source, args) =>
             {
+                UpdateSizeButton(standaloneSizeButton, WindowState == WindowState.Maximized);
                 if (WindowState == WindowState.Minimized && docking.Reader != null)
                     Native.ShowWindowAsync(docking.Reader.Handle, 6);
                 if (WindowState == WindowState.Normal) docking.Schedule();
@@ -313,6 +316,19 @@ namespace AnyMargin
                 if (docking?.Reader != null) Native.ShowWindowAsync(docking.Reader.Handle, 6);
                 else WindowState = WindowState.Minimized;
             }));
+            Action toggleSize = () =>
+            {
+                if (standalone) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                else docking.ToggleMaximize();
+            };
+            var sizeButton = SymbolButton("Maximize", "", toggleSize);
+            sizeButton.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            sizeButton.FontSize = 11;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(sizeButton, "workspace-size-toggle");
+            if (standalone) standaloneSizeButton = sizeButton;
+            else workspaceSizeButton = sizeButton;
+            UpdateSizeButton(sizeButton, standalone ? WindowState == WindowState.Maximized : docking.Maximized);
+            commands.Children.Add(sizeButton);
             commands.Children.Add(SymbolButton("Close", "×", Close));
             caption.Children.Add(commands);
 
@@ -329,12 +345,24 @@ namespace AnyMargin
             }
             brand.MouseLeftButtonDown += (sender, args) =>
             {
-                if (args.ClickCount != 1 || closing) return;
+                if (closing) return;
+                if (args.ClickCount == 2) { toggleSize(); return; }
+                if (args.ClickCount != 1) return;
                 if (standalone) { if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); }
                 else DragWorkspace(window);
             };
             caption.Children.Add(brand);
             return caption;
+        }
+
+        private void UpdateSizeButton(Button button, bool maximized)
+        {
+            if (button == null) return;
+            string label = strings[maximized ? "Restore" : "Maximize"];
+            if (Equals(button.ToolTip, label)) return;
+            button.Content = maximized ? "\uE923" : "\uE922";
+            button.ToolTip = label;
+            System.Windows.Automation.AutomationProperties.SetName(button, label);
         }
 
         private Button SymbolButton(string key, string symbol, Action action)
@@ -380,6 +408,7 @@ namespace AnyMargin
             WindowChrome.GetWindowChrome(this).ResizeBorderThickness = new Thickness(bounds.HasValue ? 0 : 5);
             if (!bounds.HasValue)
             {
+                foreach (var edge in resizeEdges) edge.Hide();
                 if (workspaceHeader?.IsVisible == true) workspaceHeader.Hide();
                 return;
             }
@@ -415,6 +444,93 @@ namespace AnyMargin
                 workspaceHeader.Show();
             }
             Native.Place(handle, Native.MeasureFrame(handle).Outer(bounds.Value));
+            UpdateSizeButton(workspaceSizeButton, docking.Maximized);
+            PositionResizeEdges(docking.Bounds);
+        }
+
+        // The reader is a separate process. Thin owned strips let the same resize gesture
+        // span its frame, the shared header and the WPF sidebar without covering the content.
+        private void PositionResizeEdges(Native.Rect bounds)
+        {
+            if (resizeEdges.Count == 0)
+            {
+                for (int i = 0; i < 4; i++) resizeEdges.Add(CreateResizeEdge());
+                docking.ResizeHandles = resizeEdges.Select(edge => new WindowInteropHelper(edge).EnsureHandle()).ToArray();
+            }
+            int grip = (int)Math.Round(4 * docking.Scale);
+            var strips = new[]
+            {
+                new Native.Rect(bounds.Left - grip, bounds.Top - grip, bounds.Width + grip * 2, grip * 2),
+                new Native.Rect(bounds.Left - grip, bounds.Bottom - grip, bounds.Width + grip * 2, grip * 2),
+                new Native.Rect(bounds.Left - grip, bounds.Top + grip, grip * 2, bounds.Height - grip * 2),
+                new Native.Rect(bounds.Right - grip, bounds.Top + grip, grip * 2, bounds.Height - grip * 2)
+            };
+            for (int index = 0; index < strips.Length; index++)
+            {
+                var window = resizeEdges[index];
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                Native.Place(handle, strips[index]);
+                if (!window.IsVisible) window.Show();
+            }
+        }
+
+        private Window CreateResizeEdge()
+        {
+            var edge = new Window
+            {
+                Owner = workspaceHeader, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+                AllowsTransparency = true, Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
+                ShowInTaskbar = false, ShowActivated = false, Focusable = false, Width = 1, Height = 1,
+                WindowStartupLocation = WindowStartupLocation.Manual
+            };
+            edge.SourceInitialized += (sender, args) =>
+            {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(edge).Handle);
+                source.AddHook((IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+                {
+                    if (message != 0x0021) return IntPtr.Zero; // WM_MOUSEACTIVATE
+                    handled = true;
+                    return new IntPtr(3); // MA_NOACTIVATE
+                });
+            };
+            int horizontal = 0, vertical = 0;
+            Native.Rect start = default, work = default;
+            Native.Point origin = default;
+            void IdentifyEdge(Native.Point point)
+            {
+                var bounds = docking.Bounds;
+                int corner = (int)Math.Round(12 * docking.Scale);
+                horizontal = point.X < bounds.Left + corner ? -1 : point.X >= bounds.Right - corner ? 1 : 0;
+                vertical = point.Y < bounds.Top + corner ? -1 : point.Y >= bounds.Bottom - corner ? 1 : 0;
+                edge.Cursor = horizontal == 0 ? Cursors.SizeNS : vertical == 0 ? Cursors.SizeWE :
+                    horizontal == vertical ? Cursors.SizeNWSE : Cursors.SizeNESW;
+            }
+            void Resize(Native.Point point)
+            {
+                docking.ResizeWorkspace(Layout.Resize(start, work, horizontal, vertical,
+                    point.X - origin.X, point.Y - origin.Y, docking.Scale));
+            }
+            edge.MouseLeftButtonDown += (sender, args) =>
+            {
+                if (!Native.GetCursorPos(out origin)) return;
+                IdentifyEdge(origin);
+                start = docking.Bounds;
+                work = Native.WorkArea(start);
+                args.Handled = edge.CaptureMouse();
+            };
+            edge.MouseMove += (sender, args) =>
+            {
+                if (!Native.GetCursorPos(out var point)) return;
+                if (edge.IsMouseCaptured) Resize(point);
+                else IdentifyEdge(point);
+            };
+            edge.MouseLeftButtonUp += (sender, args) =>
+            {
+                if (!edge.IsMouseCaptured) return;
+                try { if (Native.GetCursorPos(out var point)) Resize(point); }
+                finally { edge.ReleaseMouseCapture(); }
+            };
+            return edge;
         }
 
         internal Window WorkspaceHeader => workspaceHeader;
@@ -1095,6 +1211,7 @@ namespace AnyMargin
             selection?.Dispose();
             docking?.Dispose();
             splitGuide?.Dispose();
+            foreach (var edge in resizeEdges) edge.Close();
             workspaceHeader?.Close();
             chat.Dispose();
             tray?.Dispose();

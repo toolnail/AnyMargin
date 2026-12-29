@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.9
+
+- Maximize and restore both panes using the shared title bar button or a double-click.
+- Resize the whole workspace from any outer edge or corner.
+
 ## 0.6.8
 
 - Keep the reader's title bar, document tabs, and menus visible beneath the AnyMargin title bar.

@@ -8,13 +8,26 @@ namespace AnyMargin
     {
         internal Native.Rect Header, Reader, Panel;
 
+        internal static Native.Rect Resize(Native.Rect start, Native.Rect work, int horizontal, int vertical,
+            int dx, int dy, double scale)
+        {
+            int minWidth = Math.Min(work.Width, (int)Math.Round(590 * scale));
+            int minHeight = Math.Min(work.Height, (int)Math.Round(360 * scale));
+            var result = start;
+            if (horizontal < 0) result.Left = Math.Max(work.Left, Math.Min(start.Right - minWidth, start.Left + dx));
+            if (horizontal > 0) result.Right = Math.Min(work.Right, Math.Max(start.Left + minWidth, start.Right + dx));
+            if (vertical < 0) result.Top = Math.Max(work.Top, Math.Min(start.Bottom - minHeight, start.Top + dy));
+            if (vertical > 0) result.Bottom = Math.Min(work.Bottom, Math.Max(start.Top + minHeight, start.Bottom + dy));
+            return result;
+        }
+
         internal static Layout Calculate(Native.Rect work, Native.Rect workspace, double ratio, double dpiScale,
             bool fitWorkArea, bool sidebarCollapsed = false)
         {
             int minReader = Math.Min(work.Width / 2, (int)Math.Round(280 * dpiScale));
             int minSide = Math.Min(work.Width / 2, (int)Math.Round(310 * dpiScale));
             int width = fitWorkArea ? work.Width : Math.Min(work.Width, Math.Max(workspace.Width, minReader + minSide));
-            int height = fitWorkArea ? work.Height : Math.Min(work.Height, Math.Max((int)(570 * dpiScale), workspace.Height));
+            int height = fitWorkArea ? work.Height : Math.Min(work.Height, Math.Max((int)(360 * dpiScale), workspace.Height));
             int x = fitWorkArea ? work.Left : Math.Max(work.Left, Math.Min(workspace.Left, work.Right - width));
             int y = fitWorkArea ? work.Top : Math.Max(work.Top, Math.Min(workspace.Top, work.Bottom - height));
             int side = sidebarCollapsed ? 0 : Math.Min(width - minReader, Math.Max(minSide, (int)Math.Round(width * ratio)));
@@ -55,8 +68,14 @@ namespace AnyMargin
         private bool readerWasMax, hasOriginalStyle, panelHidden, collapsed, hasLayout;
         private bool readerMoving, workspaceMoving, splitMoving, captureNativeResize, sidebarCollapsed, collapseAfterDrag;
 
+        private Native.Rect? restoreBounds;
+        internal bool Maximized { get; private set; }
+        internal Native.Rect Bounds => workspace;
+        internal double Scale => Math.Max(96, frameDpi) / 96d;
+
         internal ReaderWindow Reader { get; private set; }
         internal IntPtr HeaderHandle { get; set; }
+        internal IntPtr[] ResizeHandles { get; set; } = Array.Empty<IntPtr>();
         internal double Ratio { get; set; }
         internal bool Collapsed => collapsed;
         internal bool SidebarCollapsed => sidebarCollapsed;
@@ -109,6 +128,7 @@ namespace AnyMargin
                 collapsed = false;
                 if (!preserveWorkspace)
                 {
+                    restoreBounds = null;
                     try { workspace = Native.WorkArea(reader.Handle); }
                     catch (System.ComponentModel.Win32Exception) { workspace = originalReader; }
                 }
@@ -217,6 +237,31 @@ namespace AnyMargin
             SplitPreviewChanged?.Invoke(null);
         }
 
+        internal void ToggleMaximize()
+        {
+            if (!hasLayout || collapsed || Reader == null || splitMoving || workspaceMoving) return;
+            var work = Native.WorkArea(workspace);
+            if (Maximized)
+            {
+                int width = (int)Math.Round(work.Width * .8);
+                int height = (int)Math.Round(work.Height * .8);
+                ResizeWorkspace(restoreBounds ?? new Native.Rect(work.Left + (work.Width - width) / 2,
+                    work.Top + (work.Height - height) / 2, width, height));
+            }
+            else
+            {
+                restoreBounds = workspace;
+                ResizeWorkspace(work);
+            }
+        }
+
+        internal void ResizeWorkspace(Native.Rect bounds)
+        {
+            if (!hasLayout || collapsed || Reader == null || workspace.Equals(bounds)) return;
+            workspace = bounds;
+            Schedule();
+        }
+
         internal void BeginWorkspaceMove()
         {
             if (!hasLayout || collapsed || Reader == null) return;
@@ -288,6 +333,8 @@ namespace AnyMargin
                 Native.OrderBehind(readerHandle, foreground);
                 if (foreground == panel) Native.RaiseCaption(HeaderHandle, foreground);
             }
+            else return;
+            foreach (var edge in ResizeHandles) Native.RaiseCaption(edge, foreground);
         }
 
         private void Synchronize()
@@ -346,9 +393,11 @@ namespace AnyMargin
                 observedReader = raw;
                 if (!readerMoving) captureNativeResize = false;
 
-                var layout = Layout.Calculate(Native.WorkArea(workspace), workspace, Ratio, scale, false,
+                var work = Native.WorkArea(workspace);
+                var layout = Layout.Calculate(work, workspace, Ratio, scale, false,
                     sidebarCollapsed: sidebarCollapsed);
                 workspace = new Native.Rect(layout.Header.Left, layout.Header.Top, layout.Header.Width, layout.Reader.Bottom - layout.Header.Top);
+                Maximized = workspace.Equals(work);
                 var side = layout.Panel;
                 if (wasLaidOut && visible.Left == layout.Reader.Left && visible.Top == layout.Reader.Top &&
                     visible.Right >= layout.Reader.Left + Math.Min(200, layout.Reader.Width) && visible.Right < side.Right - 40)
@@ -383,11 +432,13 @@ namespace AnyMargin
                 workspace = new Native.Rect(visible.Left, visible.Top - previous.Header.Height, workspace.Width, workspace.Height);
                 return;
             }
-            if (widthChanged && !sidebarCollapsed && (!captureNativeResize || visible.Right != previous.Reader.Right))
+            if (widthChanged && visible.Left != previous.Reader.Left && visible.Right == previous.Reader.Right)
+                workspace = new Native.Rect(visible.Left, workspace.Top, workspace.Right - visible.Left, workspace.Height);
+            else if (widthChanged && !sidebarCollapsed && (!captureNativeResize || visible.Right != previous.Reader.Right))
                 Ratio = RatioAt(visible.Right);
             if (heightChanged)
                 workspace = new Native.Rect(workspace.Left, visible.Top - previous.Header.Height, workspace.Width,
-                    Math.Max((int)(570 * scale), visible.Height + previous.Header.Height));
+                    Math.Max((int)(360 * scale), visible.Height + previous.Header.Height));
         }
 
         private void ShowPanel()

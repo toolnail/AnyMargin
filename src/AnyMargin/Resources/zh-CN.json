@@ -81,6 +81,8 @@
   "ReaderGone": "阅读器已关闭或切换了标签页，请重新绑定。",
   "ReaderFocus": "请在文档窗口中选中文字，再按快捷键。",
   "Workspace": "AnyMargin",
+  "Maximize": "最大化",
+  "Restore": "向下还原",
   "Minimize": "最小化工作台",
   "Close": "关闭工作台",
   "SignIn": "登录",

@@ -401,6 +401,11 @@ namespace AnyMargin
             Check(tiled.Header.Height == 63 && tiled.Header.Bottom == tiled.Reader.Top && tiled.Header.Width == work.Width);
             var partial = Layout.Calculate(work, new Native.Rect(-300, 500, 300, 300), .30, 1, false);
             Check(partial.Panel.Right <= work.Right && partial.Panel.Bottom <= work.Bottom);
+            var small = Layout.Resize(work, work, -1, -1, 300, 200, 1.5);
+            Check(small.Left == work.Left + 300 && small.Top == 200 && small.Right == work.Right && small.Bottom == work.Bottom);
+            var minimum = Layout.Resize(small, work, 1, 1, -5000, -5000, 1.5);
+            Check(minimum.Width == 885 && minimum.Height == 540 && minimum.Left == small.Left && minimum.Top == small.Top);
+            Check(Layout.Resize(small, work, -1, -1, -5000, -5000, 1.5).Equals(work));
         }
 
         private static void WebNavigation()
@@ -897,6 +902,51 @@ namespace AnyMargin
                     return title.Left == document.Left && title.Right == side.Right &&
                         Math.Abs(title.Bottom - document.Top) < 4 && SideBySide(reader.Handle, sideHwnd);
                 }, "caption spans the reader and embedded sidebar");
+                var size = ((DockPanel)header.Content).Children.OfType<StackPanel>().First().Children.OfType<Button>()
+                    .Single(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == "workspace-size-toggle");
+                var dock = (Docking)typeof(MainWindow).GetField("docking", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(sidebar);
+                var full = dock.Bounds;
+                size.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => !dock.Maximized && dock.Bounds.Width < full.Width && SideBySide(reader.Handle, sideHwnd),
+                    "restore both panes with the caption button");
+                var smaller = dock.Bounds;
+                var edges = (List<Window>)typeof(MainWindow).GetField("resizeEdges", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(sidebar);
+                var handles = edges.Select(edge => new WindowInteropHelper(edge).Handle).ToArray();
+                int centerX = smaller.Left + smaller.Width / 2, centerY = smaller.Top + smaller.Height / 2;
+                var points = new[]
+                {
+                    new Native.Point { X = centerX, Y = smaller.Top + 1 },
+                    new Native.Point { X = centerX, Y = smaller.Bottom - 2 },
+                    new Native.Point { X = smaller.Left + 1, Y = centerY },
+                    new Native.Point { X = smaller.Right - 2, Y = centerY },
+                    new Native.Point { X = smaller.Left + 1, Y = smaller.Top + 1 },
+                    new Native.Point { X = smaller.Right - 2, Y = smaller.Top + 1 },
+                    new Native.Point { X = smaller.Left + 1, Y = smaller.Bottom - 2 },
+                    new Native.Point { X = smaller.Right - 2, Y = smaller.Bottom - 2 }
+                };
+                // Isolate hit testing from unrelated foreground windows on a shared test desktop.
+                foreach (var edge in edges) edge.Topmost = true;
+                try
+                {
+                    await Until(() => points.All(point => handles.Contains(Native.WindowFromPoint(point))),
+                        "the outer frame receives pointer input across both processes and corners");
+                }
+                finally { foreach (var edge in edges) edge.Topmost = false; }
+                var resized = Layout.Resize(smaller, full, -1, -1, -35, -35, dock.Scale);
+                dock.ResizeWorkspace(resized);
+                await Until(() => dock.Bounds.Equals(resized) && Native.GetVisibleBounds(reader.Handle, out var left) &&
+                    left.Left == resized.Left && SideBySide(reader.Handle, sideHwnd), "resize both panes from the top left");
+                smaller = resized;
+                size.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => dock.Maximized && dock.Bounds.Equals(full) && SideBySide(reader.Handle, sideHwnd),
+                    "maximize the whole workspace");
+                size.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => dock.Bounds.Equals(smaller) && SideBySide(reader.Handle, sideHwnd), "restore previous bounds");
+                size.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => dock.Maximized && SideBySide(reader.Handle, sideHwnd), "return to maximized layout");
+                Pass("maximize and restore preserve the workspace and sidebar seam");
                 await VerifyNativeSplitGuide(sidebar, reader.Handle, sideHwnd);
                 Native.ShowWindowAsync(reader.Handle, 6);
                 await Until(() => !header.IsVisible, "workspace caption follows minimize");
@@ -910,7 +960,7 @@ namespace AnyMargin
             finally
             {
                 sidebar.Close();
-                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+                await RemoveFixtureProfile(directory);
             }
         }
 

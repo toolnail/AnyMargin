@@ -81,6 +81,8 @@
   "ReaderGone": "The reader closed or changed tabs. Bind the window again.",
   "ReaderFocus": "Select text in the document window, then press the shortcut.",
   "Workspace": "AnyMargin",
+  "Maximize": "Maximize",
+  "Restore": "Restore down",
   "Minimize": "Minimize workspace",
   "Close": "Close workspace",
   "SignIn": "Sign in",
